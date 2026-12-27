@@ -160,6 +160,32 @@ const translations = Object.fromEntries([
   ['Todas las propiedades · JSON','All properties · JSON','Toutes les propriétés · JSON'],
   ['Editar espacio','Edit space','Modifier l’espace'],
   ['Editor avanzado','Advanced editor','Éditeur avancé'],
+  ['Sustituir dispositivo…','Replace device…','Remplacer l’appareil…'],
+  ['Sustituir dispositivo','Replace device','Remplacer l’appareil'],
+  ['El nuevo dispositivo debe estar emparejado con este bridge. Se comprobarán escenas, espacios y automatizaciones antes de permitir el cambio.','The new device must be paired with this bridge. Scenes, spaces, and automations will be checked before the change is allowed.','Le nouvel appareil doit être associé à ce pont. Les scènes, espaces et automatisations seront vérifiés avant le remplacement.'],
+  ['El dispositivo anterior se conserva si alguna comprobación falla.','The old device is kept if any check fails.','L’ancien appareil est conservé si une vérification échoue.'],
+  ['Dispositivo nuevo','New device','Nouvel appareil'],
+  ['No hay otro dispositivo del mismo tipo en este bridge.','There is no other device of this type on this bridge.','Aucun autre appareil de ce type n’est présent sur ce pont.'],
+  ['Comprobar referencias','Check references','Vérifier les références'],
+  ['Vista previa de sustitución','Replacement preview','Aperçu du remplacement'],
+  ['cambios propuestos; la luz o sensor anterior se retirará al final, después de verificar las referencias.','proposed changes; the old light or sensor will be removed last, after references are verified.','modifications proposées ; l’ancienne lumière ou l’ancien capteur sera supprimé en dernier, après vérification des références.'],
+  ['No se puede continuar todavía.','Cannot continue yet.','Impossible de continuer pour le moment.'],
+  ['La comprobación no encontró incompatibilidades en los recursos que expone la API v1 de este bridge. Se guardará una copia antes de aplicar.','The check found no incompatibilities in the resources exposed by this bridge’s v1 API. A backup will be saved before applying.','La vérification n’a trouvé aucune incompatibilité dans les ressources exposées par l’API v1 de ce pont. Une sauvegarde sera créée avant l’application.'],
+  ['Continuar con sustitución','Continue replacement','Continuer le remplacement'],
+  ['Sustituyendo dispositivo…','Replacing device…','Remplacement de l’appareil…'],
+  ['Sustitución completada','Replacement complete','Remplacement terminé'],
+  ['Sustitución detenida','Replacement stopped','Remplacement interrompu'],
+  ['Se actualizaron las referencias y el bridge confirmó la retirada del dispositivo anterior.','References were updated and the bridge confirmed removal of the old device.','Les références ont été mises à jour et le pont a confirmé la suppression de l’ancien appareil.'],
+  ['El proceso se detuvo. El dispositivo anterior se conserva cuando el bridge no confirmó su retirada.','The process stopped. The old device is kept when the bridge did not confirm its removal.','Le processus s’est arrêté. L’ancien appareil est conservé si le pont n’a pas confirmé sa suppression.'],
+  ['Operaciones completadas','Completed operations','Opérations terminées'],
+  ['Se sustituirá','Will replace','Remplacement de'],
+  ['El dispositivo anterior se conserva si alguna comprobación falla.','The old device is kept if any check fails.','L’ancien appareil est conservé si une vérification échoue.'],
+  ['Origen:','Source:','Source :'],
+  ['Destino:','Target:','Cible :'],
+  ['No se encontraron referencias adicionales que actualizar.','No additional references need updating.','Aucune autre référence à mettre à jour.'],
+  ['Descargar copia previa','Download pre-change backup','Télécharger la sauvegarde préalable'],
+  ['Comprobando referencias…','Checking references…','Vérification des références…'],
+  ['Conecta un bridge para realizar cambios. La exploración es de solo lectura.','Connect a bridge to make changes. Browse mode is read only.','Connectez un pont pour effectuer des modifications. Le mode exploration est en lecture seule.'],
   ['Eliminar','Delete','Supprimer'],
   ['Identificar ↯','Identify ↯','Identifier ↯'],
   ['Apagar','Turn off','Éteindre'],
@@ -256,6 +282,73 @@ const translations = Object.fromEntries([
   ['Restaura nombres, estados de luces, ajustes básicos de sensores y grupos compatibles.','Restores names, light states, basic sensor settings and compatible groups.','Restaure les noms, les états des lumières, les réglages de base des capteurs et les groupes compatibles.'],
   ['No restaura emparejamientos Zigbee, usuarios, red, integraciones ni automatizaciones.','Does not restore Zigbee pairing, users, network, integrations or automations.','Ne restaure pas les associations Zigbee, les utilisateurs, le réseau, les intégrations ni les automatismes.'],
   ['La API no es transaccional: un error detiene el proceso; puede haber cambios parciales.','The API is not transactional: an error stops the process; partial changes may remain.','L’API n’est pas transactionnelle : une erreur arrête le processus ; des modifications partielles peuvent subsister.'],
+  ['Bridge','Bridge','Pont'],
+  ['Tu Bridge','Your Bridge','Votre pont'],
+  ['Identidad, conexión y capacidades que informa el puente.','Identity, connection and capabilities reported by the bridge.','Identité, connexion et capacités signalées par le pont.'],
+  ['Características','Characteristics','Caractéristiques'],
+  ['Datos leídos del Bridge. Las credenciales de aplicación no se muestran.','Data read from the Bridge. Application credentials are not shown.','Données lues sur le pont. Les identifiants de l’application ne sont pas affichés.'],
+  ['Modelo','Model','Modèle'],
+  ['Identificador Bridge','Bridge identifier','Identifiant du pont'],
+  ['Dirección local','Local address','Adresse locale'],
+  ['Firmware','Firmware','Micrologiciel'],
+  ['Canal Zigbee','Zigbee channel','Canal Zigbee'],
+  ['Transporte','Transport','Transport'],
+  ['API v2','API v2','API v2'],
+  ['API v2 detectada','API v2 detected','API v2 détectée'],
+  ['API v2 requiere HTTPS','API v2 requires HTTPS','L’API v2 nécessite HTTPS'],
+  ['API v2 no confirmada','API v2 not confirmed','API v2 non confirmée'],
+  ['La detección de API v2 consulta únicamente su endpoint de información. Hue Studio sigue usando la API v1 para las operaciones actuales.','API v2 detection only queries its information endpoint. Hue Studio continues to use API v1 for current operations.','La détection de l’API v2 interroge uniquement son endpoint d’information. Hue Studio continue d’utiliser l’API v1 pour les opérations actuelles.'],
+  ['Recursos del hogar','Home resources','Ressources de la maison'],
+  ['Conteo de recursos de la última lectura disponible.','Resource counts from the latest available reading.','Nombre de ressources de la dernière lecture disponible.'],
+  ['Sensores y accesorios','Sensors and accessories','Capteurs et accessoires'],
+  ['Bridges guardados','Saved Bridges','Ponts enregistrés'],
+  ['Puedes cambiar de puente; las claves permanecen en este ordenador.','You can switch bridges; keys stay on this computer.','Vous pouvez changer de pont ; les clés restent sur cet ordinateur.'],
+  ['Todavía no hay Bridges guardados. Conecta uno para añadirlo aquí.','There are no saved Bridges yet. Connect one to add it here.','Aucun pont enregistré. Connectez-en un pour l’ajouter ici.'],
+  ['Conectado','Connected','Connecté'],
+  ['Desconectado','Disconnected','Déconnecté'],
+  ['PUENTE ACTIVO','ACTIVE BRIDGE','PONT ACTIF'],
+  ['SIN CONEXIÓN','DISCONNECTED','DÉCONNECTÉ'],
+  ['Modelo no informado','Model not reported','Modèle non renseigné'],
+  ['Bridge Philips Hue','Philips Hue Bridge','Pont Philips Hue'],
+  ['Hue Bridge (1.ª generación)','Hue Bridge (1st generation)','Hue Bridge (1re génération)'],
+  ['Hue Bridge (2.ª generación)','Hue Bridge (2nd generation)','Hue Bridge (2e génération)'],
+  ['Hue Bridge Pro','Hue Bridge Pro','Hue Bridge Pro'],
+  ['No informado','Not reported','Non renseigné'],
+  ['No conectado','Not connected','Non connecté'],
+  ['Conectado a esta red local.','Connected to this local network.','Connecté à ce réseau local.'],
+  ['Vista basada en los datos disponibles; conecta un Bridge para consultar su estado actual.','Showing the available data; connect a Bridge to read its current status.','Affichage des données disponibles ; connectez un pont pour consulter son état actuel.'],
+  ['Conectar ahora','Connect now','Connecter maintenant'],
+  ['Administrar conexión','Manage connection','Gérer la connexion'],
+  ['Activo','Active','Actif'],
+  ['Cambiar Bridge','Switch Bridge','Changer de pont'],
+  ['Conectar Bridge','Connect Bridge','Connecter un pont'],
+  ['Administrar Bridge','Manage Bridge','Gérer le pont'],
+  ['No hay Bridges guardados','No saved Bridges','Aucun pont enregistré'],
+  ['⌕ Buscar dispositivos nuevos','⌕ Find new devices','⌕ Rechercher de nouveaux appareils'],
+  ['La búsqueda inicia el emparejamiento de luces y sensores compatibles en el Bridge. Puede tardar unos 40 segundos; mantén el dispositivo encendido y cerca del Bridge.','The search starts pairing compatible lights and sensors with the Bridge. It can take about 40 seconds; keep the device powered on and near the Bridge.','La recherche lance l’association des lumières et capteurs compatibles au pont. Elle peut prendre environ 40 secondes ; gardez l’appareil allumé près du pont.'],
+  ['Buscando dispositivos nuevos…','Searching for new devices…','Recherche de nouveaux appareils…'],
+  ['Buscando dispositivos nuevos','Searching for new devices','Recherche de nouveaux appareils'],
+  ['El Bridge está buscando luces y sensores compatibles. La búsqueda suele tardar unos 40 segundos.','The Bridge is searching for compatible lights and sensors. The search usually takes about 40 seconds.','Le pont recherche les lumières et capteurs compatibles. La recherche prend généralement environ 40 secondes.'],
+  ['Iniciando búsqueda…','Starting search…','Démarrage de la recherche…'],
+  ['Búsqueda en curso…','Search in progress…','Recherche en cours…'],
+  ['El Bridge añadirá los dispositivos que encuentre. No se modifican escenas ni automatizaciones.','The Bridge will add any devices it finds. Scenes and automations are not changed.','Le pont ajoutera les appareils trouvés. Les scènes et automatismes ne seront pas modifiés.'],
+  ['Búsqueda todavía en curso','Search still in progress','Recherche toujours en cours'],
+  ['El Bridge no ha terminado la búsqueda. Puedes cerrar esta ventana y volver a pulsar «Buscar dispositivos nuevos» para consultar el mismo proceso.','The Bridge has not finished searching. Close this window and press “Find new devices” again to check the same search.','Le pont n’a pas terminé la recherche. Fermez cette fenêtre puis appuyez à nouveau sur « Rechercher de nouveaux appareils » pour consulter la même recherche.'],
+  ['Búsqueda interrumpida','Search interrupted','Recherche interrompue'],
+  ['Búsqueda finalizada','Search complete','Recherche terminée'],
+  ['El Bridge ha añadido','The Bridge added','Le pont a ajouté'],
+  ['dispositivo','device','appareil'],
+  ['dispositivos','devices','appareils'],
+  ['nuevo','new','nouvel'],
+  ['nuevos','new','nouveaux'],
+  ['Ya aparecen en la lista.','They now appear in the list.','Ils apparaissent maintenant dans la liste.'],
+  ['No se han encontrado dispositivos nuevos. Comprueba que estén encendidos, cerca del Bridge y listos para emparejarse.','No new devices were found. Check that they are powered on, near the Bridge and ready to pair.','Aucun nouvel appareil trouvé. Vérifiez qu’ils sont allumés, près du pont et prêts à être associés.'],
+  ['Los dispositivos se han añadido al Bridge. La asignación a habitaciones y su inclusión en escenas existentes se configura aparte.','The devices have been added to the Bridge. Room assignment and inclusion in existing scenes are configured separately.','Les appareils ont été ajoutés au pont. Leur affectation aux pièces et aux scènes existantes se configure séparément.'],
+  ['Luz','Light','Lumière'],
+  ['Sensor','Sensor','Capteur'],
+  ['No se modifican escenas ni automatizaciones.','Scenes and automations are not changed.','Les scènes et automatismes ne sont pas modifiés.'],
+  ['dispositivo nuevo añadido por el Bridge.','new device added by the Bridge.','nouvel appareil ajouté par le pont.'],
+  ['dispositivos nuevos añadidos por el Bridge.','new devices added by the Bridge.','nouveaux appareils ajoutés par le pont.'],
 ].map(([es,en,fr])=>[es,{en,fr}]));
 let language = (()=>{try{return localStorage.getItem('hue-studio-language')||((navigator.language||'es').slice(0,2).toLowerCase());}catch{return 'es';}})();
 if(!['es','en','fr'].includes(language))language='es';
@@ -268,7 +361,45 @@ function translate(value){
   if(direct)return String(value).replace(phrase,direct);
   if(phrase.startsWith('· '))return String(value).replace(phrase,'· '+translate(phrase.slice(2)));
   const format=(pattern,fn)=>{const match=phrase.match(pattern);return match?String(value).replace(phrase,fn(...match.slice(1))):null;};
-  return format(/^(\d+) luces · (Habitación|Zona|LightGroup)$/, (n,type)=>`${n} ${language==='en'?'lights':'lumières'} · ${translate(type)}`)
+  return format(/^Copiar el nombre «(.+)» al dispositivo nuevo$/, name=>language==='en'?`Copy the name “${name}” to the new device`:`Copier le nom « ${name} » sur le nouvel appareil`)
+    || format(/^Copiar al dispositivo nuevo el estado actual compatible$/, ()=>language==='en'?'Copy the compatible current state to the new device':'Copier l’état actuel compatible sur le nouvel appareil')
+    || format(/^Copiar los ajustes compatibles del sensor$/, ()=>language==='en'?'Copy compatible sensor settings':'Copier les réglages compatibles du capteur')
+    || format(/^Actualizar el dispositivo en el espacio «(.+)»$/, name=>language==='en'?`Update the device in “${name}”`:`Mettre à jour l’appareil dans « ${name} »`)
+    || format(/^Copiar el estado de la luz en la escena «(.+)»$/, name=>language==='en'?`Copy the light state in scene “${name}”`:`Copier l’état de la lumière dans la scène « ${name} »`)
+    || format(/^Cambiar la luz asociada a la escena «(.+)»$/, name=>language==='en'?`Replace the light in scene “${name}”`:`Remplacer la lumière dans la scène « ${name} »`)
+    || format(/^Actualizar referencias en la automatización «(.+)»$/, name=>language==='en'?`Update references in automation “${name}”`:`Mettre à jour les références dans l’automatisation « ${name} »`)
+    || format(/^Actualizar referencias en el horario «(.+)»$/, name=>language==='en'?`Update references in schedule “${name}”`:`Mettre à jour les références dans le programme « ${name} »`)
+    || format(/^Actualizar referencias en el enlace «(.+)»$/, name=>language==='en'?`Update references in link “${name}”`:`Mettre à jour les références dans le lien « ${name} »`)
+    || format(/^No se encontraron referencias adicionales que actualizar\.$$/, ()=>language==='en'?'No additional references need updating.':'Aucune autre référence à mettre à jour.')
+    || format(/^No se puede continuar todavía\.$$/, ()=>language==='en'?'Cannot continue yet.':'Impossible de continuer pour le moment.')
+    || format(/^La comprobación no encontró incompatibilidades en los recursos que expone la API v1 de este bridge\. Se guardará una copia antes de aplicar\.$$/, ()=>language==='en'?'The check found no incompatibilities in resources exposed by this bridge’s v1 API. A backup will be saved before applying.':'La vérification n’a trouvé aucune incompatibilité dans les ressources exposées par l’API v1 de ce pont. Une sauvegarde sera créée avant application.')
+    || format(/^El tipo Hue de los dispositivos no coincide o no está disponible\.$$/, ()=>language==='en'?'The Hue device types do not match or are unavailable.':'Les types d’appareils Hue sont différents ou indisponibles.')
+    || format(/^Los sensores no tienen el mismo modelo verificable; no se puede garantizar que sus eventos y ajustes sean equivalentes\.$$/, ()=>language==='en'?'The sensors do not have the same verified model; equivalent events and settings cannot be guaranteed.':'Les capteurs n’ont pas le même modèle vérifiable ; l’équivalence des événements et réglages ne peut pas être garantie.')
+    || format(/^La luz nueva no admite temperatura de color usada por la anterior\.$$/, ()=>language==='en'?'The new light does not support the color temperature used by the old one.':'La nouvelle lumière ne prend pas en charge la température de couleur de l’ancienne.')
+    || format(/^La luz nueva no admite color usado por la anterior\.$$/, ()=>language==='en'?'The new light does not support the color used by the old one.':'La nouvelle lumière ne prend pas en charge la couleur de l’ancienne.')
+    || format(/^El dispositivo anterior usa un efecto de luz que no se puede verificar en el destino\.$$/, ()=>language==='en'?'The old device uses a light effect that cannot be verified on the target.':'L’ancien appareil utilise un effet lumineux impossible à vérifier sur la cible.')
+    || format(/^La verificación encontró referencias al dispositivo anterior\. Se conserva y no se eliminará\.$$/, ()=>language==='en'?'Verification found references to the old device. It will be kept.':'La vérification a trouvé des références à l’ancien appareil. Il sera conservé.')
+    || format(/^La verificación no confirmó el nombre en el dispositivo nuevo\. Se conserva el anterior\.$$/, ()=>language==='en'?'The new device name was not verified. The old device is kept.':'Le nom du nouvel appareil n’a pas été vérifié. L’ancien est conservé.')
+    || format(/^La verificación no confirmó el estado copiado\. Se conserva el anterior\.$$/, ()=>language==='en'?'The copied state was not verified. The old device is kept.':'L’état copié n’a pas été vérifié. L’ancien appareil est conservé.')
+    || format(/^La verificación no confirmó los ajustes copiados\. Se conserva el anterior\.$$/, ()=>language==='en'?'The copied settings were not verified. The old device is kept.':'Les réglages copiés n’ont pas été vérifiés. L’ancien appareil est conservé.')
+    || format(/^La configuración cambió desde la vista previa\. Revisa una nueva antes de continuar\.$$/, ()=>language==='en'?'The configuration changed after preview. Create a new preview before continuing.':'La configuration a changé depuis l’aperçu. Vérifiez un nouvel aperçu avant de continuer.')
+    || format(/^El bridge cambió mientras se creaba la copia\. Genera una vista previa nueva\.$$/, ()=>language==='en'?'The bridge changed while the backup was being created. Create a new preview.':'Le pont a changé pendant la sauvegarde. Créez un nouvel aperçu.')
+    || format(/^La vista previa encontró referencias que no se pueden sustituir con seguridad\.$$/, ()=>language==='en'?'The preview found references that cannot be replaced safely.':'L’aperçu a trouvé des références qui ne peuvent pas être remplacées sans risque.')
+    || format(/^El dispositivo nuevo ya no está en el bridge\. Se conserva el anterior\.$$/, ()=>language==='en'?'The new device is no longer on the bridge. The old one is kept.':'Le nouvel appareil n’est plus sur le pont. L’ancien est conservé.')
+    || format(/^El bridge no confirmó la retirada del dispositivo anterior\.$$/, ()=>language==='en'?'The bridge did not confirm removal of the old device.':'Le pont n’a pas confirmé la suppression de l’ancien appareil.')
+    || format(/^Retirar el dispositivo anterior$/, ()=>language==='en'?'Remove the old device':'Supprimer l’ancien appareil')
+    || format(/^La escena «(.+)» tiene referencias incompletas a la luz; no se puede sustituir con seguridad\.$$/, name=>language==='en'?`Scene “${name}” has incomplete light references; it cannot be replaced safely.`:`La scène « ${name} » a des références de lumière incomplètes ; le remplacement n’est pas sûr.`)
+    || format(/^Escena «(.+)»: La luz nueva no admite temperatura de color usada por la anterior\.$$/, name=>language==='en'?`Scene “${name}”: the new light does not support the old color temperature.`:`Scène « ${name} » : la nouvelle lumière ne prend pas en charge l’ancienne température de couleur.`)
+    || format(/^Escena «(.+)»: (.+)$/, (name,reason)=>language==='en'?`Scene “${name}”: ${translate(reason)}`:`Scène « ${name} » : ${translate(reason)}`)
+    || format(/^Copiar los ajustes de encendido compatibles$/, ()=>language==='en'?'Copy compatible power-on settings':'Copier les réglages de démarrage compatibles')
+    || format(/^La luz nueva no expone los ajustes de encendido de la luz anterior\.$$/, ()=>language==='en'?'The new light does not expose the old light’s power-on settings.':'La nouvelle lumière n’expose pas les réglages de démarrage de l’ancienne.')
+    || format(/^El sensor nuevo no expone estos ajustes del anterior: (.+)\.$/, keys=>language==='en'?`The new sensor does not expose these old settings: ${keys}.`:`Le nouveau capteur n’expose pas ces anciens réglages : ${keys}.`)
+    || format(/^No se pudo verificar el cambio en el bridge\. Se conserva el dispositivo anterior\.$/, ()=>language==='en'?'The bridge change could not be verified. The old device is kept.':'Le changement n’a pas pu être vérifié sur le pont. L’ancien appareil est conservé.')
+    || format(/^El nombre del dispositivo anterior está vacío o supera los 32 caracteres\.$/, ()=>language==='en'?'The old device name is empty or longer than 32 characters.':'Le nom de l’ancien appareil est vide ou dépasse 32 caractères.')
+    || format(/^Hay una referencia no reconocida en (.+) «(.+)»; no se cambiará el dispositivo\.$$/, (kind,name)=>language==='en'?`An unrecognized reference exists in ${kind} “${name}”; the device will not be changed.`:`Une référence inconnue existe dans ${kind} « ${name} » ; l’appareil ne sera pas remplacé.`)
+    || format(/^(\d+) cambios aplicados\. Copia previa:$/, n=>`${n} ${language==='en'?'changes applied. Pre-change backup:':'modifications appliquées. Sauvegarde préalable :'}`)
+    || format(/^cambios propuestos; la luz o sensor anterior se retirará al final, después de verificar las referencias\.$/, ()=>language==='en'?'proposed changes; the old light or sensor will be removed last, after references are verified.':'modifications proposées ; l’ancienne lumière ou l’ancien capteur sera supprimé en dernier, après vérification des références.')
+    || format(/^(\d+) luces · (Habitación|Zona|LightGroup)$/, (n,type)=>`${n} ${language==='en'?'lights':'lumières'} · ${translate(type)}`)
     || format(/^(\d+) luces$/, n=>`${n} ${language==='en'?'lights':'lumières'}`)
     || format(/^(\d+) (luces encendidas|apagadas|luces sin conexión|zonas configuradas)$/, (n,label)=>`${n} ${({en:{'luces encendidas':'lights on','apagadas':'off','luces sin conexión':'offline lights','zonas configuradas':'configured zones'},fr:{'luces encendidas':'lumières allumées','apagadas':'éteintes','luces sin conexión':'lumières hors ligne','zonas configuradas':'zones configurées'}})[language][label]}`)
     || format(/^(\d+) relaciones$/, n=>`${n} ${language==='en'?'relationships':'relations'}`)

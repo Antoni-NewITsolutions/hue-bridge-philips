@@ -93,6 +93,22 @@ class Bridge:
                 time.sleep(.12)
         return validate_snapshot(data)
 
+    def api_v2_status(self):
+        """Probe the authenticated v2 bridge endpoint without changing resources."""
+        if self.legacy:
+            return {'available': False, 'status': 'https_required'}
+        hostpart = f'[{self.host}]' if ':' in self.host else self.host
+        request = urllib.request.Request(
+            f'https://{hostpart}/clip/v2/resource/bridge', method='GET',
+            headers={'Accept': 'application/json', 'hue-application-key': self.key})
+        try:
+            with self.opener.open(request, timeout=5) as response:
+                result = json.load(response)
+            available = isinstance(result, dict) and isinstance(result.get('data'), list)
+            return {'available': available, 'status': 'available' if available else 'unconfirmed'}
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError):
+            return {'available': False, 'status': 'unconfirmed'}
+
 
 def light_state(state):
     result = {k: state[k] for k in ('on', 'bri') if k in state}
@@ -103,6 +119,212 @@ def light_state(state):
     result.update({k: state[k] for k in keys if k in state})
     return result
 
+
+
+def _replace_resource_path(value, kind, old_id, new_id):
+    pattern = re.compile(r'(?<![A-Za-z0-9_-])/' + re.escape(kind) + r'/' + re.escape(str(old_id)) + r'(?=/|$)')
+    if isinstance(value, str):
+        return pattern.sub('/' + kind + '/' + str(new_id), value)
+    if isinstance(value, list):
+        return [_replace_resource_path(item, kind, old_id, new_id) for item in value]
+    if isinstance(value, dict):
+        return {key: _replace_resource_path(item, kind, old_id, new_id) for key, item in value.items()}
+    return value
+
+
+def _has_resource_path(value, kind, rid):
+    pattern = re.compile(r'(?<![A-Za-z0-9_-])/' + re.escape(kind) + r'/' + re.escape(str(rid)) + r'(?=/|$)')
+    if isinstance(value, str):
+        return bool(pattern.search(value))
+    if isinstance(value, list):
+        return any(_has_resource_path(item, kind, rid) for item in value)
+    if isinstance(value, dict):
+        return any(_has_resource_path(item, kind, rid) for item in value.values())
+    return False
+
+
+def _light_state_for_replacement(state, target):
+    state = state if isinstance(state, dict) else {}
+    target_state = target.get('state', {})
+    control = target.get('capabilities', {}).get('control', {})
+    allowed = ('on', 'bri', 'ct', 'xy', 'hue', 'sat')
+    result = light_state(state)
+    if 'ct' in result and 'ct' not in control and 'ct' not in target_state:
+        return None, 'La luz nueva no admite temperatura de color usada por la anterior.'
+    if any(key in result for key in ('xy', 'hue', 'sat')):
+        light_type = str(target.get('type', '')).lower()
+        if not (control.get('colorgamut') or control.get('colorgamuttype') or 'color' in light_type):
+            return None, 'La luz nueva no admite color usado por la anterior.'
+    effect = state.get('effect')
+    if effect not in (None, 'none'):
+        return None, 'El dispositivo anterior usa un efecto de luz que no se puede verificar en el destino.'
+    unsupported = set(state) - set(allowed) - {'reachable', 'colormode', 'alert', 'effect'}
+    if unsupported:
+        return None, 'La escena usa propiedades de luz no verificadas: ' + ', '.join(sorted(unsupported)) + '.'
+    return result, None
+
+
+def plan_device_replacement(snapshot, kind, old_id, new_id):
+    """Build a fail-closed, previewable replacement plan for paired Hue v1 resources."""
+    data = validate_snapshot(snapshot)
+    old_id, new_id = str(old_id), str(new_id)
+    if kind not in ('lights', 'sensors'):
+        raise HueError('La sustitución solo admite luces y sensores emparejados.')
+    old, new = data[kind].get(old_id), data[kind].get(new_id)
+    if not old or not new or old_id == new_id:
+        raise HueError('El dispositivo de origen o destino ya no existe.')
+
+    blockers, updates, changes = [], [], []
+    old_name = old.get('name')
+    if not isinstance(old_name, str) or not old_name.strip() or len(old_name) > 32:
+        blockers.append('El nombre del dispositivo anterior está vacío o supera los 32 caracteres.')
+    if not old.get('type') or not new.get('type') or old.get('type') != new.get('type'):
+        blockers.append('El tipo Hue de los dispositivos no coincide o no está disponible.')
+    if kind == 'sensors' and (not old.get('modelid') or not new.get('modelid') or old.get('modelid') != new.get('modelid')):
+        blockers.append('Los sensores no tienen el mismo modelo verificable; no se puede garantizar que sus eventos y ajustes sean equivalentes.')
+
+    def add(resource_kind, rid, path, body, description):
+        updates.append({'kind': resource_kind, 'id': str(rid), 'method': 'PUT', 'path': path,
+                        'body': body, 'description': description})
+        changes.append(description)
+
+    display_name = old_name if isinstance(old_name, str) else ''
+    add(kind, new_id, f'/{kind}/{new_id}', {'name': display_name},
+        f'Copiar el nombre «{display_name}» al dispositivo nuevo')
+    if kind == 'lights':
+        current, reason = _light_state_for_replacement(old.get('state', {}), new)
+        if reason:
+            blockers.append(reason)
+        elif current:
+            add('lights', new_id, f'/lights/{new_id}/state', current,
+                'Copiar al dispositivo nuevo el estado actual compatible')
+        old_config = old.get('config', {})
+        new_config = new.get('config', {})
+        if 'startup' in old_config and 'startup' not in new_config:
+            blockers.append('La luz nueva no expone los ajustes de encendido de la luz anterior.')
+        elif 'startup' in old_config:
+            add('lights', new_id, f'/lights/{new_id}/config', {'startup': old_config['startup']},
+                'Copiar los ajustes de encendido compatibles')
+    else:
+        config = old.get('config', {})
+        target_config = new.get('config', {})
+        transferable_keys = ('on', 'ledindication', 'sensitivity')
+        missing_config = [key for key in transferable_keys if key in config and key not in target_config]
+        if missing_config:
+            blockers.append('El sensor nuevo no expone estos ajustes del anterior: ' + ', '.join(missing_config) + '.')
+        transferable = {key: config[key] for key in transferable_keys
+                        if key in config and key in target_config}
+        if transferable:
+            add('sensors', new_id, f'/sensors/{new_id}/config', transferable,
+                'Copiar los ajustes compatibles del sensor')
+
+    for rid, group in data.get('groups', {}).items():
+        body = {}
+        for field in ('lights', 'sensors'):
+            members = group.get(field)
+            if isinstance(members, list) and old_id in [str(item) for item in members] and kind == ('lights' if field == 'lights' else 'sensors'):
+                replacement_members = []
+                for item in members:
+                    value = new_id if str(item) == old_id else item
+                    if str(value) not in [str(existing) for existing in replacement_members]:
+                        replacement_members.append(value)
+                body[field] = replacement_members
+        if body:
+            add('groups', rid, f'/groups/{rid}', body,
+                f'Actualizar el dispositivo en el espacio «{group.get("name", rid)}»')
+
+    if kind == 'lights':
+        for rid, scene in data.get('scenes', {}).items():
+            states = scene.get('lightstates')
+            lights = scene.get('lights')
+            has_state = isinstance(states, dict) and old_id in states
+            has_member = isinstance(lights, list) and old_id in [str(item) for item in lights]
+            if not (has_state or has_member):
+                continue
+            if not isinstance(states, dict) or not isinstance(lights, list) or not has_state or not has_member:
+                blockers.append(f'La escena «{scene.get("name", rid)}» tiene referencias incompletas a la luz; no se puede sustituir con seguridad.')
+                continue
+            replacement_state, reason = _light_state_for_replacement(states[old_id], new)
+            if reason:
+                blockers.append(f'Escena «{scene.get("name", rid)}»: {reason}')
+                continue
+            add('scenes', rid, f'/scenes/{rid}/lightstates/{new_id}', replacement_state,
+                f'Copiar el estado de la luz en la escena «{scene.get("name", rid)}»')
+            new_lights = []
+            for light_id in lights:
+                value = new_id if str(light_id) == old_id else light_id
+                if str(value) not in [str(existing) for existing in new_lights]:
+                    new_lights.append(value)
+            add('scenes', rid, f'/scenes/{rid}', {'lights': new_lights},
+                f'Cambiar la luz asociada a la escena «{scene.get("name", rid)}»')
+
+    def check_direct_light_actions(value):
+        if isinstance(value, dict):
+            address = value.get('address')
+            if kind == 'lights' and isinstance(address, str) and _has_resource_path(address, 'lights', old_id):
+                body = value.get('body')
+                if isinstance(body, dict):
+                    _, reason = _light_state_for_replacement(body, new)
+                    if reason:
+                        blockers.append(reason)
+            for child in value.values():
+                check_direct_light_actions(child)
+        elif isinstance(value, list):
+            for child in value:
+                check_direct_light_actions(child)
+
+    path_kind = kind
+    for rid, rule in data.get('rules', {}).items():
+        body = {}
+        for field in ('conditions', 'actions'):
+            if field in rule:
+                replaced = _replace_resource_path(rule[field], path_kind, old_id, new_id)
+                if replaced != rule[field]:
+                    body[field] = replaced
+        if body:
+            check_direct_light_actions(rule.get('actions', []))
+            add('rules', rid, f'/rules/{rid}', body,
+                f'Actualizar referencias en la automatización «{rule.get("name", rid)}»')
+    for rid, schedule in data.get('schedules', {}).items():
+        command = schedule.get('command')
+        if command is not None:
+            replaced = _replace_resource_path(command, path_kind, old_id, new_id)
+            if replaced != command:
+                check_direct_light_actions(command)
+                add('schedules', rid, f'/schedules/{rid}', {'command': replaced},
+                    f'Actualizar referencias en el horario «{schedule.get("name", rid)}»')
+    for rid, link in data.get('resourcelinks', {}).items():
+        links = link.get('links')
+        if links is not None:
+            replaced = _replace_resource_path(links, path_kind, old_id, new_id)
+            if replaced != links:
+                add('resourcelinks', rid, f'/resourcelinks/{rid}', {'links': replaced},
+                    f'Actualizar referencias en el enlace «{link.get("name", rid)}»')
+
+    known_reference_fields = {
+        'groups': ('lights', 'sensors'), 'scenes': ('lights', 'lightstates'),
+        'rules': ('conditions', 'actions'), 'schedules': ('command',),
+        'resourcelinks': ('links',),
+    }
+    for collection, resources in data.items():
+        if not isinstance(resources, dict):
+            continue
+        for rid, resource in resources.items():
+            if collection == kind and str(rid) == old_id:
+                continue
+            if not isinstance(resource, dict):
+                continue
+            remainder = copy.deepcopy(resource)
+            for field in known_reference_fields.get(collection, ()):
+                remainder.pop(field, None)
+            if _has_resource_path(remainder, path_kind, old_id):
+                blockers.append(f'Hay una referencia no reconocida en {collection} («{resource.get("name", rid)}»); no se cambiará el dispositivo.')
+
+    plan = {'kind': kind, 'old_id': old_id, 'new_id': new_id,
+            'old_name': old.get('name', old_id), 'new_name': new.get('name', new_id),
+            'updates': updates, 'changes': changes, 'blockers': blockers}
+    plan['eligible'] = not blockers
+    return plan
 
 def plan_restore(source, target):
     """Match hardware by uniqueid; never assume numeric IDs survive migration."""

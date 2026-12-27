@@ -40,6 +40,24 @@ class FakeBridge:
 
 
 class RestoreTests(unittest.TestCase):
+    def test_api_v2_probe_uses_read_only_authenticated_resource_endpoint(self):
+        bridge = Bridge('192.168.1.2', 'private-key')
+        response = io.BytesIO(json.dumps({'data': [{'id': 'bridge-id'}], 'errors': []}).encode())
+        with patch.object(bridge.opener, 'open', return_value=response) as open_request:
+            result = bridge.api_v2_status()
+        self.assertEqual(result, {'available': True, 'status': 'available'})
+        request = open_request.call_args.args[0]
+        self.assertEqual(request.method, 'GET')
+        self.assertTrue(request.full_url.endswith('/clip/v2/resource/bridge'))
+        self.assertEqual(request.get_header('Hue-application-key'), 'private-key')
+
+    def test_api_v2_probe_skips_http_legacy_bridges(self):
+        bridge = Bridge('192.168.1.2', 'private-key', legacy=True)
+        with patch.object(bridge.opener, 'open') as open_request:
+            result = bridge.api_v2_status()
+        self.assertEqual(result, {'available': False, 'status': 'https_required'})
+        open_request.assert_not_called()
+
     def test_transport_detects_errors_inside_http_success(self):
         bridge = Bridge('192.168.1.2', 'private-key')
         response = io.BytesIO(json.dumps([{'success': {'/lights/1/name': 'Luz'}},
@@ -160,8 +178,115 @@ class WorkflowTests(unittest.TestCase):
         with self.assertRaises(HueError):
             self.studio.read_backup('../bridges.json')
 
+    def test_state_exposes_bridge_facts_without_application_key(self):
+        data = snapshot('B', '77')
+        data['config'].update({'modelid': 'BSB002', 'swversion': '1978293000',
+                               'apiversion': '1.78.0', 'zigbeechannel': 25})
+        bridge = FakeBridge(data)
+        bridge.legacy = False
+        self.studio.bridge = bridge
+        self.studio.data = data
+        self.studio.profiles['192.168.1.2'] = {'key': 'private-key', 'legacy': False, 'name': 'Casa'}
+        self.studio.api_v2 = {'available': True, 'status': 'available'}
+        result = self.studio.state()
+        self.assertEqual(result['bridge']['model_name'], 'Hue Bridge (2.ª generación)')
+        self.assertEqual(result['bridge']['bridge_id'], 'B')
+        self.assertEqual(result['bridge']['firmware'], '1978293000')
+        self.assertEqual(result['bridge']['api_v1'], '1.78.0')
+        self.assertEqual(result['bridge']['zigbee_channel'], 25)
+        self.assertEqual(result['bridge']['counts']['lights'], 1)
+        self.assertTrue(result['bridge']['api_v2']['available'])
+        self.assertNotIn('private-key', json.dumps(result))
+
+    def test_device_scan_starts_light_and_sensor_search_and_reports_new_resources(self):
+        class SearchBridge(FakeBridge):
+            def __init__(self, data):
+                super().__init__(data)
+                self.legacy = False
+
+            def request(self, method, path, body=None):
+                self.calls.append((method, path, body))
+                if method == 'POST':
+                    return [{'success': {path: 'search started'}}]
+                return {'lastscan': '2026-01-01T00:00:00'}
+
+        data = snapshot('B', '77')
+        data['lights']['88'] = {'name': 'Lámpara nueva', 'modelid': 'LCA001', 'state': {'on': False}}
+        data['sensors']['5'] = {'name': 'Sensor nuevo', 'modelid': 'SML001', 'type': 'ZLLPresence'}
+        bridge = SearchBridge(data)
+        self.studio.bridge = bridge
+        started = self.studio.act('/api/device-scan', {})
+        self.assertEqual(started['started'], ['lights', 'sensors'])
+        self.assertEqual(bridge.calls[:2], [('POST', '/lights', None), ('POST', '/sensors', None)])
+        result = self.studio.device_scan_status()
+        self.assertFalse(result['active'])
+        self.assertEqual([(item['kind'], item['id']) for item in result['new_devices']],
+                         [('lights', '88'), ('sensors', '5')])
+        self.assertIn('88', self.studio.data['lights'])
+        self.assertIsNone(self.studio.device_scan)
+
+    def test_device_scan_status_keeps_polling_while_bridge_reports_active(self):
+        class ActiveBridge(FakeBridge):
+            def __init__(self, data):
+                super().__init__(data)
+                self.legacy = False
+
+            def request(self, method, path, body=None):
+                self.calls.append((method, path, body))
+                return {'lastscan': 'active'} if path.endswith('/new') else []
+
+        bridge = ActiveBridge(snapshot('B', '77'))
+        self.studio.bridge = bridge
+        self.studio.start_device_scan()
+        result = self.studio.device_scan_status()
+        self.assertTrue(result['active'])
+        self.assertFalse(result['complete'])
+        self.assertNotIn(('GET', '/'), bridge.calls)
+
 
 class HttpTests(unittest.TestCase):
+    def test_device_scan_http_routes_work_with_simulated_bridge(self):
+        class SearchBridge:
+            host = '192.168.1.2'
+            legacy = False
+
+            def __init__(self):
+                self.data = snapshot('B', '77')
+
+            def request(self, method, path, body=None):
+                if method == 'POST':
+                    return [{'success': {path: 'search started'}}]
+                return {'lastscan': '2026-01-01T00:00:00'}
+
+            def snapshot(self):
+                return copy.deepcopy(self.data)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            studio = Studio(Path(tmp), Path(tmp) / 'absent')
+            studio.bridge = SearchBridge()
+            studio.data = copy.deepcopy(studio.bridge.data)
+            server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+            server.studio = studio
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            base = f'http://127.0.0.1:{server.server_port}'
+            try:
+                with urllib.request.urlopen(base + '/api/state') as response:
+                    token = json.load(response)['token']
+                start = urllib.request.Request(base + '/api/device-scan', data=b'{}', method='POST',
+                                               headers={'X-Hue-Token': token})
+                with urllib.request.urlopen(start) as response:
+                    result = json.load(response)
+                self.assertEqual(result['started'], ['lights', 'sensors'])
+                with urllib.request.urlopen(base + '/api/device-scan') as response:
+                    result = json.load(response)
+                self.assertTrue(result['complete'])
+                self.assertEqual(result['new_devices'], [])
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join()
+
     def test_local_server_static_readonly_and_csrf(self):
         with tempfile.TemporaryDirectory() as tmp:
             studio = Studio(Path(tmp), Path(tmp) / 'absent')
@@ -175,6 +300,8 @@ class HttpTests(unittest.TestCase):
                     self.assertIn(b'Hue Studio', response.read())
                 with urllib.request.urlopen(base + '/i18n.js') as response:
                     self.assertIn(b'function translate', response.read())
+                with urllib.request.urlopen(base + '/bridge-illustration.svg') as response:
+                    self.assertIn(b'<svg', response.read())
                 with urllib.request.urlopen(base + '/api/state') as response:
                     state = json.load(response)
                     self.assertFalse(state['connected'])

@@ -6,16 +6,29 @@ from pathlib import Path
 import secrets
 import threading
 import time
+import urllib.parse
 import urllib.request
 import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .bridge import Bridge, COLLECTIONS, HueError, clean, plan_restore, validate_snapshot
+from .bridge import Bridge, COLLECTIONS, HueError, clean, plan_device_replacement, plan_restore, validate_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / 'static'
 
+
+
+def restore_bridge_paths(value, key):
+    marker = '/api/<application-key>/'
+    replacement = '/api/' + urllib.parse.quote(key, safe='') + '/'
+    if isinstance(value, str):
+        return value.replace(marker, replacement)
+    if isinstance(value, list):
+        return [restore_bridge_paths(item, key) for item in value]
+    if isinstance(value, dict):
+        return {name: restore_bridge_paths(item, key) for name, item in value.items()}
+    return value
 
 def private_json(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -33,6 +46,8 @@ class Studio:
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.lock = threading.Lock()
         self.bridge = None
+        self.api_v2 = {'available': False, 'status': 'unconfirmed'}
+        self.device_scan = None
         self.token = secrets.token_urlsafe(32)
         self.plans = {}
         self.data = {'config': {'name': 'Mi hogar'}, **{k: {} for k in COLLECTIONS}}
@@ -52,8 +67,24 @@ class Studio:
                 pass
 
     def state(self):
+        config = self.data.get('config', {})
+        model = config.get('modelid')
+        model_names = {'BSB001': 'Hue Bridge (1.ª generación)',
+                       'BSB002': 'Hue Bridge (2.ª generación)',
+                       'BSB003': 'Hue Bridge Pro'}
+        bridge_info = {
+            'name': config.get('name'), 'model': model,
+            'model_name': model_names.get(model, model or 'Modelo no informado'),
+            'bridge_id': config.get('bridgeid'), 'firmware': config.get('swversion'),
+            'api_v1': config.get('apiversion'), 'zigbee_channel': config.get('zigbeechannel'),
+            'connected': self.bridge is not None,
+            'transport': ('HTTP' if self.bridge.legacy else 'HTTPS') if self.bridge else None,
+            'api_v2': dict(self.api_v2) if self.bridge else {'available': False, 'status': 'unconfirmed'},
+            'counts': {kind: len(self.data.get(kind, {})) for kind in ('lights', 'sensors', 'groups', 'scenes')}
+        }
         return {'resources': clean(self.data), 'connected': self.bridge is not None,
                 'host': self.bridge.host if self.bridge else None,
+                'bridge': bridge_info,
                 'profiles': [{'host': host, 'name': p.get('name', host), 'legacy': p.get('legacy', False)} for host, p in self.profiles.items()]}
 
     def require_bridge(self):
@@ -89,6 +120,58 @@ class Studio:
             raise HueError('Nombre de copia inválido.')
         return json.loads((self.directory / 'backups' / name).read_text())
 
+    def start_device_scan(self):
+        bridge = self.require_bridge()
+        if self.device_scan and self.device_scan.get('host') == bridge.host:
+            return {'active': True, 'started': self.device_scan['started_kinds'],
+                    'warnings': self.device_scan['warnings'], 'existing': True}
+        before = {kind: set(self.data.get(kind, {})) for kind in ('lights', 'sensors')}
+        started, warnings = [], []
+        for kind in ('lights', 'sensors'):
+            try:
+                bridge.request('POST', '/' + kind)
+                started.append(kind)
+            except HueError as exc:
+                warnings.append(f'{kind}: {exc}')
+        if not started:
+            raise HueError('El Bridge no pudo iniciar la búsqueda de luces ni sensores. ' + '; '.join(warnings))
+        self.device_scan = {'host': bridge.host, 'started_at': time.monotonic(),
+                            'before': before, 'started_kinds': started, 'warnings': warnings}
+        return {'active': True, 'started': started, 'warnings': warnings, 'existing': False}
+
+    def device_scan_status(self):
+        scan = self.device_scan
+        if not scan or not self.bridge or scan['host'] != self.bridge.host:
+            return {'active': False, 'complete': True, 'new_devices': [], 'warnings': []}
+        active, warnings = False, list(scan['warnings'])
+        for kind in scan['started_kinds']:
+            try:
+                result = self.bridge.request('GET', '/' + kind + '/new')
+                if isinstance(result, dict) and str(result.get('lastscan', '')).lower() == 'active':
+                    active = True
+            except HueError as exc:
+                warning = f'{kind}: {exc}'
+                if warning not in warnings:
+                    warnings.append(warning)
+        if active:
+            return {'active': True, 'complete': False,
+                    'elapsed': int(time.monotonic() - scan['started_at']),
+                    'started': scan['started_kinds'], 'warnings': warnings}
+        try:
+            current = self.bridge.snapshot()
+        except HueError as exc:
+            return {'active': False, 'complete': False, 'error': str(exc),
+                    'new_devices': [], 'warnings': warnings}
+        new_devices = []
+        for kind in scan['started_kinds']:
+            for rid in sorted(set(current.get(kind, {})) - scan['before'].get(kind, set())):
+                resource = current[kind][rid]
+                new_devices.append({'kind': kind, 'id': rid, 'name': resource.get('name', rid),
+                                    'model': resource.get('modelid'), 'type': resource.get('type')})
+        self.data = current
+        self.device_scan = None
+        return {'active': False, 'complete': True, 'new_devices': new_devices, 'warnings': warnings}
+
     def act(self, route, body):
         if route == '/api/connect':
             host = body.get('host', '').strip()
@@ -99,17 +182,26 @@ class Studio:
             if not bridge.key:
                 raise HueError('Vincula el bridge con el botón físico o introduce una clave de aplicación.')
             data = bridge.snapshot()
+            api_v2 = bridge.api_v2_status()
             self.bridge, self.data = bridge, data
+            self.api_v2 = api_v2
+            self.device_scan = None
             self.plans.clear()
             self.profiles[host] = {'key': bridge.key, 'legacy': bridge.legacy, 'name': data['config'].get('name', host)}
             private_json(self.directory / 'bridges.json', self.profiles)
             return self.state()
         if route == '/api/disconnect':
             self.bridge = None
+            self.api_v2 = {'available': False, 'status': 'unconfirmed'}
+            self.device_scan = None
             self.plans.clear()
             return self.state()
+        if route == '/api/device-scan':
+            return self.start_device_scan()
         if route == '/api/refresh':
-            self.data = self.require_bridge().snapshot()
+            bridge = self.require_bridge()
+            self.data = bridge.snapshot()
+            self.api_v2 = bridge.api_v2_status()
             return self.state()
         if route == '/api/backup':
             return {'file': self.backup()}
@@ -127,6 +219,90 @@ class Studio:
             pid = secrets.token_urlsafe(24)
             self.plans = {pid: {'source': source, 'plan': plan, 'host': bridge.host, 'created': time.monotonic()}}
             return {**plan, 'plan_id': pid}
+        if route == '/api/replacement-preview':
+            bridge = self.require_bridge()
+            kind, old_id, new_id = body.get('kind'), str(body.get('old_id', '')), str(body.get('new_id', ''))
+            target = bridge.snapshot(detailed=True)
+            plan = plan_device_replacement(target, kind, old_id, new_id)
+            pid = secrets.token_urlsafe(24)
+            self.plans = {pid: {'kind': 'replacement', 'plan': plan, 'host': bridge.host, 'created': time.monotonic()}}
+            return {**plan, 'plan_id': pid}
+        if route == '/api/replacement-apply':
+            bridge = self.require_bridge()
+            stored = self.plans.pop(body.get('plan_id', ''), None)
+            if not stored or stored.get('kind') != 'replacement' or stored['host'] != bridge.host or time.monotonic() - stored['created'] > 600:
+                raise HueError('La vista previa ha caducado. Genera una nueva.')
+            plan = stored['plan']
+            if not plan.get('eligible'):
+                raise HueError('La vista previa encontró referencias que no se pueden sustituir con seguridad.')
+            current = bridge.snapshot(detailed=True)
+            if plan_device_replacement(current, plan['kind'], plan['old_id'], plan['new_id']) != plan:
+                raise HueError('La configuración cambió desde la vista previa. Revisa una nueva antes de continuar.')
+            recovery = self.backup('antes de sustituir dispositivo')
+            current = bridge.snapshot(detailed=True)
+            if plan_device_replacement(current, plan['kind'], plan['old_id'], plan['new_id']) != plan:
+                raise HueError('El bridge cambió mientras se creaba la copia. Genera una vista previa nueva.')
+            completed, error = [], None
+            for operation in plan['updates']:
+                try:
+                    payload = restore_bridge_paths(operation['body'], bridge.key)
+                    bridge.request(operation['method'], operation['path'], payload)
+                    completed.append(operation['description'])
+                    time.sleep(.12)
+                except HueError as exc:
+                    error = str(exc)
+                    break
+            if not error:
+                try:
+                    current = bridge.snapshot(detailed=True)
+                    remaining = plan_device_replacement(current, plan['kind'], plan['old_id'], plan['new_id'])
+                    has_references = any(item['kind'] != plan['kind'] for item in remaining['updates'])
+                    if has_references or remaining['blockers']:
+                        error = 'La verificación encontró referencias al dispositivo anterior. Se conserva y no se eliminará.'
+                    elif plan['new_id'] not in current[plan['kind']]:
+                        error = 'El dispositivo nuevo ya no está en el bridge. Se conserva el anterior.'
+                    elif current[plan['kind']][plan['new_id']].get('name') != plan['old_name']:
+                        error = 'La verificación no confirmó el nombre en el dispositivo nuevo. Se conserva el anterior.'
+                    else:
+                        for operation in plan['updates']:
+                            if operation['path'].endswith('/state') and operation['kind'] == 'lights':
+                                live_state = current['lights'][plan['new_id']].get('state', {})
+                                if any(live_state.get(key) != value for key, value in operation['body'].items()):
+                                    error = 'La verificación no confirmó el estado copiado. Se conserva el anterior.'
+                                    break
+                            if operation['path'].endswith('/config') and operation['kind'] in ('lights', 'sensors'):
+                                live_config = current[operation['kind']][plan['new_id']].get('config', {})
+                                if any(live_config.get(key) != value for key, value in operation['body'].items()):
+                                    error = 'La verificación no confirmó los ajustes copiados. Se conserva el anterior.'
+                                    break
+                except HueError:
+                    error = 'No se pudo verificar el cambio en el bridge. Se conserva el dispositivo anterior.'
+            if not error:
+                try:
+                    bridge.request('DELETE', f"/{plan['kind']}/{plan['old_id']}")
+                    time.sleep(.12)
+                    current = bridge.snapshot(detailed=True)
+                    if plan['old_id'] in current[plan['kind']]:
+                        error = 'El bridge no confirmó la retirada del dispositivo anterior.'
+                    else:
+                        completed.append('Retirar el dispositivo anterior')
+                except HueError as exc:
+                    error = str(exc)
+                    try:
+                        if plan['old_id'] not in bridge.snapshot()[plan['kind']]:
+                            error = None
+                            completed.append('Retirar el dispositivo anterior')
+                    except HueError:
+                        pass
+            try:
+                self.data = bridge.snapshot()
+            except HueError:
+                pass
+            report = {'success': not error, 'error': error, 'completed': completed,
+                      'total': len(plan['updates']) + 1, 'old_name': plan['old_name'],
+                      'new_name': plan['old_name'], 'recovery_backup': recovery}
+            private_json(self.directory / 'last-replacement.json', report)
+            return report
         if route == '/api/restore':
             bridge = self.require_bridge()
             stored = self.plans.pop(body.get('plan_id', ''), None)
@@ -228,6 +404,10 @@ class Handler(BaseHTTPRequestHandler):
                 with self.studio.lock:
                     value = {**self.studio.state(), 'token': self.studio.token}
                 self.send(200, value)
+            elif path == '/api/device-scan':
+                with self.studio.lock:
+                    value = self.studio.device_scan_status()
+                self.send(200, value)
             elif path == '/api/backups':
                 self.send(200, self.studio.backups())
             elif path.startswith('/api/download/'):
@@ -240,9 +420,9 @@ class Handler(BaseHTTPRequestHandler):
                 name = {'/': 'index.html', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/style.css': 'style.css'}[path]
                 mime = {'/': 'text/html', '/app.js': 'text/javascript', '/i18n.js': 'text/javascript', '/style.css': 'text/css'}[path]
                 self.send(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
-            elif path in ('/hue_logo.svg', '/favicon.svg', '/favicon.ico'):
-                file_name = {'/hue_logo.svg': 'hue_logo.svg', '/favicon.svg': 'hue_logo.svg', '/favicon.ico': 'favicon.ico'}[path]
-                mime = {'/hue_logo.svg': 'image/svg+xml', '/favicon.svg': 'image/svg+xml', '/favicon.ico': 'image/x-icon'}[path]
+            elif path in ('/hue_logo.svg', '/favicon.svg', '/favicon.ico', '/bridge-illustration.svg'):
+                file_name = {'/hue_logo.svg': 'hue_logo.svg', '/favicon.svg': 'hue_logo.svg', '/favicon.ico': 'favicon.ico', '/bridge-illustration.svg': 'bridge-illustration.svg'}[path]
+                mime = {'/hue_logo.svg': 'image/svg+xml', '/favicon.svg': 'image/svg+xml', '/favicon.ico': 'image/x-icon', '/bridge-illustration.svg': 'image/svg+xml'}[path]
                 if path == '/favicon.ico':
                     self.send(200, (STATIC / file_name).read_bytes(), mime)
                 else:

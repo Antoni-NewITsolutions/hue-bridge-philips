@@ -27,14 +27,23 @@ Se reutiliza la conexión de `.hue-config.json`, si existe. Puedes guardar vario
 ## Funciones
 
 - Panel general con habitaciones, luces, sensores y escenas.
+- Búsqueda desde **Dispositivos** de luces y sensores nuevos por API v1; al encontrarlos el Bridge los añade automáticamente y Hue Studio actualiza la lista. La asignación a habitaciones y escenas existentes se hace aparte.
 - Encendido, brillo, temperatura y color cuando el dispositivo los admite; identificación mediante destello.
 - Consulta de sensores, batería, modelo, estado y todas sus propiedades JSON.
 - Creación y edición de habitaciones, zonas y grupos, seleccionando sus luces.
 - Activación de escenas y creación de escenas con el ambiente actual.
+- Sustitución guiada de luces y sensores ya emparejados, con revisión de referencias de API v1, copia previa y retirada del anterior solo tras verificar el nuevo. Se detiene ante modelos o referencias no verificables.
+- Página **Bridge** con el puente conectado, modelo, IP local, firmware, API v1, canal Zigbee y resumen de recursos; permite cambiar entre bridges guardados. La detección de API v2 es una consulta autenticada de solo lectura y no cambia la API usada para controlar dispositivos.
 - Mapa navegable de relaciones entre bridge, espacios y luces, con búsqueda. Las luces se agrupan por habitación y se ordenan alfabéticamente dentro de ella; las relaciones del panel también se ordenan por nombre. Al pulsar un elemento se resaltan sus conexiones y se muestran sus luces, espacios, escenas y sensores relacionados.
 - Explorador de luces, sensores, grupos, escenas, horarios, reglas y enlaces; editor de propiedades compatibles con la API. Los campos de solo lectura son rechazados por el bridge.
 - Copias completas con detalle individual de las escenas, importación/exportación JSON y restauración con vista previa.
 - Copia previa automática antes de restaurar o eliminar un recurso lógico.
+
+## Sustituir un dispositivo
+
+Empareja primero el dispositivo nuevo con la aplicación Hue. En los detalles de una luz o sensor, **Sustituir dispositivo** permite seleccionar el reemplazo y revisar las dependencias visibles en la API v1. Las luces actualizan pertenencias, estados de escenas y referencias de reglas, horarios y enlaces; los sensores requieren el mismo modelo verificable y actualizan sus grupos y referencias de automatización. Se conserva el ID de cada escena.
+
+Al continuar se crea una copia completa, se aplican los cambios y se vuelve a leer el bridge. El dispositivo anterior solo se elimina si se verifican el nombre, las propiedades copiadas y la ausencia de referencias detectadas. La API no es transaccional: si una petición falla, el dispositivo anterior se conserva, pero puede haber cambios parciales; la copia previa queda disponible. Automatizaciones externas y recursos de API v2 quedan fuera.
 
 ## Qué significa restaurar
 
@@ -56,6 +65,8 @@ Para restaurar en otro bridge, primero empareja físicamente los dispositivos en
 La API no ofrece una transacción global. Ante un error se detienen las operaciones siguientes y se muestra el progreso realizado; una petición también puede haber aplicado parte de sus campos antes de devolver un error. **No hay rollback automático**. La copia previa queda disponible para inspección/recuperación dentro de los mismos límites. El informe más reciente se escribe en `.hue-studio/last-restore.json`. Las vistas previas caducan a los diez minutos y se invalidan al cambiar de bridge.
 
 ## Compatibilidad y alcance
+
+La sustitución solo puede revisar recursos que la API v1 expone en este bridge; automatizaciones de servicios externos y recursos exclusivos de API v2 quedan fuera de este flujo.
 
 Esta versión utiliza la **API local v1 de Hue**, adecuada para la exportación existente del proyecto. No utiliza los recursos exclusivos de API v2: Matter, Secure, efectos avanzados, escenas dinámicas o todas las automatizaciones modernas pueden quedar fuera de la copia y de la gestión. No se promete compatibilidad universal con cualquier hardware Hue, dispositivos solo Bluetooth o futuras versiones. No hay control remoto por cuenta Hue ni emparejamiento Zigbee desde esta aplicación.
 
