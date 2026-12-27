@@ -349,6 +349,11 @@ const translations = Object.fromEntries([
   ['No se modifican escenas ni automatizaciones.','Scenes and automations are not changed.','Les scènes et automatismes ne sont pas modifiés.'],
   ['dispositivo nuevo añadido por el Bridge.','new device added by the Bridge.','nouvel appareil ajouté par le pont.'],
   ['dispositivos nuevos añadidos por el Bridge.','new devices added by the Bridge.','nouveaux appareils ajoutés par le pont.'],
+  ['Se omitirán estos ajustes no compatibles:','These unsupported settings will be skipped:','Ces réglages incompatibles seront ignorés :'],
+  ['La sustitución puede continuar con los ajustes compatibles.','The replacement can continue with compatible settings.','Le remplacement peut continuer avec les réglages compatibles.'],
+  ['Continuar con ajustes compatibles','Continue with compatible settings','Continuer avec les réglages compatibles'],
+  ['Los tipos Hue de las luces no coinciden; solo se copiarán propiedades compatibles.','The Hue light types differ; only compatible properties will be copied.','Les types de lumières Hue diffèrent ; seules les propriétés compatibles seront copiées.'],
+  ['Estado actual: se omiten brillo no compatible(s).','Current state: unsupported brightness is skipped.','État actuel : luminosité incompatible ignorée.'],
 ].map(([es,en,fr])=>[es,{en,fr}]));
 let language = (()=>{try{return localStorage.getItem('hue-studio-language')||((navigator.language||'es').slice(0,2).toLowerCase());}catch{return 'es';}})();
 if(!['es','en','fr'].includes(language))language='es';

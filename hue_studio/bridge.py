@@ -147,21 +147,34 @@ def _light_state_for_replacement(state, target):
     state = state if isinstance(state, dict) else {}
     target_state = target.get('state', {})
     control = target.get('capabilities', {}).get('control', {})
-    allowed = ('on', 'bri', 'ct', 'xy', 'hue', 'sat')
-    result = light_state(state)
-    if 'ct' in result and 'ct' not in control and 'ct' not in target_state:
-        return None, 'La luz nueva no admite temperatura de color usada por la anterior.'
-    if any(key in result for key in ('xy', 'hue', 'sat')):
-        light_type = str(target.get('type', '')).lower()
-        if not (control.get('colorgamut') or control.get('colorgamuttype') or 'color' in light_type):
-            return None, 'La luz nueva no admite color usado por la anterior.'
-    effect = state.get('effect')
-    if effect not in (None, 'none'):
-        return None, 'El dispositivo anterior usa un efecto de luz que no se puede verificar en el destino.'
-    unsupported = set(state) - set(allowed) - {'reachable', 'colormode', 'alert', 'effect'}
-    if unsupported:
-        return None, 'La escena usa propiedades de luz no verificadas: ' + ', '.join(sorted(unsupported)) + '.'
-    return result, None
+    requested = light_state(state)
+    compatible, omitted = {}, []
+    for key, value in requested.items():
+        if key == 'on':
+            compatible[key] = value
+        elif key == 'bri':
+            if 'bri' in target_state or 'bri' in control or 'mindimlevel' in control:
+                compatible[key] = value
+            else:
+                omitted.append('brillo')
+        elif key == 'ct':
+            if 'ct' in control or 'ct' in target_state or 'ct' in str(target.get('type', '')).lower():
+                compatible[key] = value
+            else:
+                omitted.append('temperatura de color')
+        elif key in ('xy', 'hue', 'sat'):
+            light_type = str(target.get('type', '')).lower()
+            if control.get('colorgamut') or control.get('colorgamuttype') or 'color' in light_type:
+                compatible[key] = value
+            else:
+                omitted.append('color')
+    if state.get('effect') not in (None, 'none'):
+        omitted.append('efecto de luz')
+    omitted.extend(sorted(set(state) - {'on', 'bri', 'ct', 'xy', 'hue', 'sat',
+                                        'colormode', 'reachable', 'alert', 'effect'}))
+    if state.get('alert') not in (None, 'none'):
+        omitted.append('aviso temporal')
+    return compatible, sorted(set(omitted))
 
 
 def plan_device_replacement(snapshot, kind, old_id, new_id):
@@ -174,12 +187,14 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
     if not old or not new or old_id == new_id:
         raise HueError('El dispositivo de origen o destino ya no existe.')
 
-    blockers, updates, changes = [], [], []
+    blockers, omissions, updates, changes = [], [], [], []
     old_name = old.get('name')
     if not isinstance(old_name, str) or not old_name.strip() or len(old_name) > 32:
         blockers.append('El nombre del dispositivo anterior está vacío o supera los 32 caracteres.')
-    if not old.get('type') or not new.get('type') or old.get('type') != new.get('type'):
-        blockers.append('El tipo Hue de los dispositivos no coincide o no está disponible.')
+    if kind == 'lights' and old.get('type') != new.get('type'):
+        omissions.append('Los tipos Hue de las luces no coinciden; solo se copiarán propiedades compatibles.')
+    elif kind == 'sensors' and (not old.get('type') or not new.get('type') or old.get('type') != new.get('type')):
+        blockers.append('El tipo Hue de los sensores no coincide o no está disponible.')
     if kind == 'sensors' and (not old.get('modelid') or not new.get('modelid') or old.get('modelid') != new.get('modelid')):
         blockers.append('Los sensores no tienen el mismo modelo verificable; no se puede garantizar que sus eventos y ajustes sean equivalentes.')
 
@@ -192,16 +207,16 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
     add(kind, new_id, f'/{kind}/{new_id}', {'name': display_name},
         f'Copiar el nombre «{display_name}» al dispositivo nuevo')
     if kind == 'lights':
-        current, reason = _light_state_for_replacement(old.get('state', {}), new)
-        if reason:
-            blockers.append(reason)
-        elif current:
+        current, skipped = _light_state_for_replacement(old.get('state', {}), new)
+        if skipped:
+            omissions.append('Estado actual: se omiten ' + ', '.join(skipped) + ' no compatible(s).')
+        if current:
             add('lights', new_id, f'/lights/{new_id}/state', current,
                 'Copiar al dispositivo nuevo el estado actual compatible')
         old_config = old.get('config', {})
         new_config = new.get('config', {})
         if 'startup' in old_config and 'startup' not in new_config:
-            blockers.append('La luz nueva no expone los ajustes de encendido de la luz anterior.')
+            omissions.append('La luz nueva no expone los ajustes de encendido; se omiten.')
         elif 'startup' in old_config:
             add('lights', new_id, f'/lights/{new_id}/config', {'startup': old_config['startup']},
                 'Copiar los ajustes de encendido compatibles')
@@ -211,7 +226,7 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
         transferable_keys = ('on', 'ledindication', 'sensitivity')
         missing_config = [key for key in transferable_keys if key in config and key not in target_config]
         if missing_config:
-            blockers.append('El sensor nuevo no expone estos ajustes del anterior: ' + ', '.join(missing_config) + '.')
+            omissions.append('El sensor nuevo no expone estos ajustes; se omiten: ' + ', '.join(missing_config) + '.')
         transferable = {key: config[key] for key in transferable_keys
                         if key in config and key in target_config}
         if transferable:
@@ -244,12 +259,14 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
             if not isinstance(states, dict) or not isinstance(lights, list) or not has_state or not has_member:
                 blockers.append(f'La escena «{scene.get("name", rid)}» tiene referencias incompletas a la luz; no se puede sustituir con seguridad.')
                 continue
-            replacement_state, reason = _light_state_for_replacement(states[old_id], new)
-            if reason:
-                blockers.append(f'Escena «{scene.get("name", rid)}»: {reason}')
+            replacement_state, skipped = _light_state_for_replacement(states[old_id], new)
+            if skipped:
+                omissions.append(f'Escena «{scene.get("name", rid)}»: se omiten ' + ', '.join(skipped) + ' no compatible(s).')
+            if not replacement_state:
+                blockers.append(f'Escena «{scene.get("name", rid)}»: no queda ningún ajuste compatible para la luz nueva.')
                 continue
             add('scenes', rid, f'/scenes/{rid}/lightstates/{new_id}', replacement_state,
-                f'Copiar el estado de la luz en la escena «{scene.get("name", rid)}»')
+                f'Copiar el estado compatible de la luz en la escena «{scene.get("name", rid)}»')
             new_lights = []
             for light_id in lights:
                 value = new_id if str(light_id) == old_id else light_id
@@ -258,39 +275,43 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
             add('scenes', rid, f'/scenes/{rid}', {'lights': new_lights},
                 f'Cambiar la luz asociada a la escena «{scene.get("name", rid)}»')
 
-    def check_direct_light_actions(value):
+    def filter_direct_light_actions(value, label):
         if isinstance(value, dict):
             address = value.get('address')
             if kind == 'lights' and isinstance(address, str) and _has_resource_path(address, 'lights', old_id):
                 body = value.get('body')
                 if isinstance(body, dict):
-                    _, reason = _light_state_for_replacement(body, new)
-                    if reason:
-                        blockers.append(reason)
-            for child in value.values():
-                check_direct_light_actions(child)
+                    compatible, skipped = _light_state_for_replacement(body, new)
+                    if skipped:
+                        omissions.append(f'{label}: se omiten ' + ', '.join(skipped) + ' no compatible(s).')
+                    if not compatible:
+                        blockers.append(f'{label}: no queda ninguna propiedad compatible para actualizar la acción.')
+                    else:
+                        value = {**value, 'body': compatible}
+            return {key: filter_direct_light_actions(child, label) if key != 'body' else child
+                    for key, child in value.items()}
         elif isinstance(value, list):
-            for child in value:
-                check_direct_light_actions(child)
+            return [filter_direct_light_actions(child, label) for child in value]
+        return value
 
     path_kind = kind
     for rid, rule in data.get('rules', {}).items():
         body = {}
         for field in ('conditions', 'actions'):
             if field in rule:
-                replaced = _replace_resource_path(rule[field], path_kind, old_id, new_id)
+                source_value = filter_direct_light_actions(rule[field], f'Automatización «{rule.get("name", rid)}»') if field == 'actions' else rule[field]
+                replaced = _replace_resource_path(source_value, path_kind, old_id, new_id)
                 if replaced != rule[field]:
                     body[field] = replaced
         if body:
-            check_direct_light_actions(rule.get('actions', []))
             add('rules', rid, f'/rules/{rid}', body,
                 f'Actualizar referencias en la automatización «{rule.get("name", rid)}»')
     for rid, schedule in data.get('schedules', {}).items():
         command = schedule.get('command')
         if command is not None:
-            replaced = _replace_resource_path(command, path_kind, old_id, new_id)
+            filtered_command = filter_direct_light_actions(command, f'Horario «{schedule.get("name", rid)}»')
+            replaced = _replace_resource_path(filtered_command, path_kind, old_id, new_id)
             if replaced != command:
-                check_direct_light_actions(command)
                 add('schedules', rid, f'/schedules/{rid}', {'command': replaced},
                     f'Actualizar referencias en el horario «{schedule.get("name", rid)}»')
     for rid, link in data.get('resourcelinks', {}).items():
@@ -322,7 +343,7 @@ def plan_device_replacement(snapshot, kind, old_id, new_id):
 
     plan = {'kind': kind, 'old_id': old_id, 'new_id': new_id,
             'old_name': old.get('name', old_id), 'new_name': new.get('name', new_id),
-            'updates': updates, 'changes': changes, 'blockers': blockers}
+            'updates': updates, 'changes': changes, 'blockers': blockers, 'omissions': omissions}
     plan['eligible'] = not blockers
     return plan
 

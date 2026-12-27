@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from unittest.mock import patch
 
-from hue_studio.bridge import Bridge, HueError, clean, plan_restore, validate_snapshot
+from hue_studio.bridge import Bridge, HueError, clean, plan_device_replacement, plan_restore, validate_snapshot
 from hue_studio.server import Handler, Studio, ThreadingHTTPServer
 
 
@@ -40,6 +40,41 @@ class FakeBridge:
 
 
 class RestoreTests(unittest.TestCase):
+    def test_replacement_copies_common_light_settings_and_skips_unsupported_scene_color(self):
+        value = snapshot('A', '1')
+        value['lights']['1']['type'] = 'Extended color light'
+        value['lights']['1']['state'].update({'ct': 300, 'colormode': 'ct'})
+        value['lights']['2'] = {'name': 'White lamp', 'type': 'Dimmable light',
+                                'state': {'on': False, 'bri': 80, 'reachable': True},
+                                'capabilities': {'control': {}}}
+        value['scenes']['scene1']['lightstates']['1'].update({'ct': 280, 'colormode': 'ct'})
+        plan = plan_device_replacement(value, 'lights', '1', '2')
+        self.assertTrue(plan['eligible'])
+        self.assertEqual(plan['blockers'], [])
+        self.assertTrue(any('tipos Hue' in item for item in plan['omissions']))
+        self.assertTrue(any('temperatura de color' in item for item in plan['omissions']))
+        current = next(item for item in plan['updates'] if item['path'] == '/lights/2/state')
+        self.assertEqual(current['body'], {'on': True, 'bri': 150})
+        scene_state = next(item for item in plan['updates'] if item['path'] == '/scenes/scene1/lightstates/2')
+        self.assertEqual(scene_state['body'], {'on': True, 'bri': 120})
+        membership = next(item for item in plan['updates'] if item['path'] == '/scenes/scene1')
+        self.assertEqual(membership['body']['lights'], ['2'])
+
+    def test_replacement_filters_unsupported_fields_from_direct_automation_action(self):
+        value = snapshot('A', '1')
+        value['lights']['1']['type'] = 'Extended color light'
+        value['lights']['2'] = {'name': 'White lamp', 'type': 'Dimmable light',
+                                'state': {'on': False, 'bri': 80}, 'capabilities': {'control': {}}}
+        value['rules']['4'] = {'name': 'Automation', 'actions': [
+            {'address': '/api/example/lights/1/state', 'method': 'PUT',
+             'body': {'on': True, 'bri': 90, 'ct': 300}}]}
+        plan = plan_device_replacement(value, 'lights', '1', '2')
+        self.assertTrue(plan['eligible'])
+        action_update = next(item for item in plan['updates'] if item['path'] == '/rules/4')
+        action = action_update['body']['actions'][0]
+        self.assertIn('/lights/2/state', action['address'])
+        self.assertEqual(action['body'], {'on': True, 'bri': 90})
+
     def test_api_v2_probe_uses_read_only_authenticated_resource_endpoint(self):
         bridge = Bridge('192.168.1.2', 'private-key')
         response = io.BytesIO(json.dumps({'data': [{'id': 'bridge-id'}], 'errors': []}).encode())
