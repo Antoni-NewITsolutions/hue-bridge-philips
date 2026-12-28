@@ -373,6 +373,12 @@ class HttpTests(unittest.TestCase):
                     self.assertIn(b'function translate', response.read())
                 with urllib.request.urlopen(base + '/bridge-illustration.svg') as response:
                     self.assertIn(b'<svg', response.read())
+                for filename, mime, signature in [('bridge-bsb001.jpg', 'image/jpeg', b'\xff\xd8'),
+                                                   ('bridge-bsb002.png', 'image/png', b'\x89PNG'),
+                                                   ('bridge-bsb003.png', 'image/png', b'\x89PNG')]:
+                    with urllib.request.urlopen(base + '/' + filename) as response:
+                        self.assertEqual(response.headers.get_content_type(), mime)
+                        self.assertTrue(response.read().startswith(signature))
                 with urllib.request.urlopen(base + '/api/state') as response:
                     state = json.load(response)
                     self.assertFalse(state['connected'])

@@ -505,6 +505,9 @@ class Handler(BaseHTTPRequestHandler):
                 name = {'/': 'index.html', '/app.js': 'app.js', '/i18n.js': 'i18n.js', '/style.css': 'style.css'}[path]
                 mime = {'/': 'text/html', '/app.js': 'text/javascript', '/i18n.js': 'text/javascript', '/style.css': 'text/css'}[path]
                 self.send(200, (STATIC / name).read_bytes(), mime + '; charset=utf-8')
+            elif path in ('/bridge-bsb001.jpg', '/bridge-bsb002.png', '/bridge-bsb003.png'):
+                mime = 'image/jpeg' if path.endswith('.jpg') else 'image/png'
+                self.send(200, (STATIC / path[1:]).read_bytes(), mime)
             elif path in ('/hue_logo.svg', '/favicon.svg', '/favicon.ico', '/bridge-illustration.svg'):
                 file_name = {'/hue_logo.svg': 'hue_logo.svg', '/favicon.svg': 'hue_logo.svg', '/favicon.ico': 'favicon.ico', '/bridge-illustration.svg': 'bridge-illustration.svg'}[path]
                 mime = {'/hue_logo.svg': 'image/svg+xml', '/favicon.svg': 'image/svg+xml', '/favicon.ico': 'image/x-icon', '/bridge-illustration.svg': 'image/svg+xml'}[path]

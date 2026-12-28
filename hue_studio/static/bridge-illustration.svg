@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-labelledby="title desc">
-  <title id="title">Ilustración de un Bridge Hue</title>
-  <desc id="desc">Dispositivo de forma circular con un indicador azul central.</desc>
+  <title id="title">Hue Bridge de segunda generación</title>
+  <desc id="desc">Dispositivo cuadrado con esquinas redondeadas, botón circular central y tres indicadores azules superiores.</desc>
   <defs>
     <linearGradient id="shell" x1="0" y1="0" x2="1" y2="1">
       <stop stop-color="#fff"/><stop offset="1" stop-color="#e9f2f8"/>
@@ -11,12 +11,12 @@
     <radialGradient id="glow"><stop stop-color="#91d4ff"/><stop offset=".4" stop-color="#388ac5"/><stop offset="1" stop-color="#206494"/></radialGradient>
   </defs>
   <ellipse cx="160" cy="205" rx="103" ry="13" fill="#7ca3c1" opacity=".15"/>
-  <circle cx="160" cy="117" r="100" fill="url(#rim)"/>
-  <circle cx="160" cy="117" r="91" fill="url(#shell)" stroke="#d5e4ef" stroke-width="2"/>
-  <circle cx="160" cy="117" r="64" fill="#f7fbff" stroke="#e7f0f7" stroke-width="1.5"/>
-  <circle cx="160" cy="117" r="25" fill="#e5f4ff"/>
-  <circle cx="160" cy="117" r="17" fill="url(#glow)"/>
-  <circle cx="160" cy="117" r="5" fill="#d9f4ff" opacity=".9"/>
-  <path d="M102 57a82 82 0 0 1 101-9" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>
-  <circle cx="160" cy="183" r="3" fill="#bdd4e5"/>
+  <rect x="60" y="17" width="200" height="200" rx="33" fill="url(#rim)"/>
+  <rect x="69" y="22" width="182" height="182" rx="27" fill="url(#shell)" stroke="#d5e4ef" stroke-width="2"/>
+  <circle cx="160" cy="123" r="39" fill="#e5f4ff"/>
+  <circle cx="160" cy="123" r="33" fill="#f7fbff" stroke="#388ac5" stroke-width="3"/>
+  <circle cx="133" cy="58" r="4" fill="url(#glow)"/>
+  <circle cx="160" cy="58" r="4" fill="url(#glow)"/>
+  <circle cx="187" cy="58" r="4" fill="url(#glow)"/>
+  <path d="M82 61V51a16 16 0 0 1 16-16h124" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>
 </svg>
