@@ -37,7 +37,25 @@ Se reutiliza la conexión de `.hue-config.json`, si existe. Puedes guardar vario
 - Mapa navegable de relaciones entre bridge, espacios y luces, con búsqueda. Las luces se agrupan por habitación y se ordenan alfabéticamente dentro de ella; las relaciones del panel también se ordenan por nombre. Al pulsar un elemento se resaltan sus conexiones y se muestran sus luces, espacios, escenas y sensores relacionados.
 - Explorador de luces, sensores, grupos, escenas, horarios, reglas y enlaces; editor de propiedades compatibles con la API. Los campos de solo lectura son rechazados por el bridge.
 - Copias completas con detalle individual de las escenas, importación/exportación JSON y restauración con vista previa.
-- Copia previa automática antes de restaurar o eliminar un recurso lógico.
+- Copia previa automática antes de restaurar. Para retirar una luz, un sensor u otro recurso, abre sus propiedades y pulsa **Eliminar**. En la confirmación, **Eliminar** procede directamente y **Eliminar (realizar backup)** guarda primero una copia completa.
+
+## Gestionar dispositivos y zonas
+
+En **Dispositivos** y **Zonas**, el mapa conecta el Bridge activo con sus espacios, luces y sensores. Selecciona un dispositivo para consultar sus asignaciones y escenas en el panel lateral. Selecciona un espacio para ver sus miembros. **Ver propiedades** abre el detalle completo del recurso.
+
+La ficha distingue la comunicación con el Bridge del encendido de la luz. **Responde** y **Sin comunicación** reflejan la última lectura del Bridge. **Estado desconocido** indica que falta ese dato. Al explorar una exportación aparece **Datos guardados**. Usa **Actualizar** para volver a consultar el Bridge conectado.
+
+Para reorganizar una luz dentro del Bridge activo:
+
+1. Arrástrala sobre la habitación o zona de destino, o selecciónala y pulsa **Asignar o mover…**.
+2. Revisa el destino. Para añadirla a otra zona, deja **Conservar zonas actuales**. Para trasladarla entre zonas, elige la zona de origen que quieres retirar. Al cambiar de habitación se actualiza su asignación anterior.
+3. Confirma la operación. La aplicación vuelve a leer el Bridge para verificar el destino antes de retirar la luz de la zona de origen. Si falla la retirada, revisa ambas zonas antes de repetir el cambio.
+
+## Editar una escena
+
+En **Escenas**, selecciona una escena para destacar sus luces o una luz para ver las escenas que la utilizan. **Activar** aplica el ambiente. **Editar dispositivos** permite marcar las luces participantes y ajustar el encendido y el brillo que se guardarán para cada una. Desmarcar una luz la retira de esa escena.
+
+Las escenas de luces editables se guardan en el mismo recurso. Para una escena de grupo o bloqueada, el editor solicita un nombre y crea una escena de luces independiente. La exportación local permite consultar el mapa en modo de lectura.
 
 ## Sustituir un dispositivo
 

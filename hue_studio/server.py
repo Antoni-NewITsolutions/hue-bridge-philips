@@ -12,7 +12,7 @@ import webbrowser
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .bridge import Bridge, COLLECTIONS, HueError, clean, plan_device_replacement, plan_restore, validate_snapshot
+from .bridge import Bridge, COLLECTIONS, HueError, clean, light_state, plan_device_replacement, plan_restore, validate_snapshot
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = Path(__file__).parent / 'static'
@@ -85,6 +85,7 @@ class Studio:
         return {'resources': clean(self.data), 'connected': self.bridge is not None,
                 'host': self.bridge.host if self.bridge else None,
                 'bridge': bridge_info,
+                'backup_count': sum(1 for path in (self.directory / 'backups').glob('*.json') if path.is_file()),
                 'profiles': [{'host': host, 'name': p.get('name', host), 'legacy': p.get('legacy', False)} for host, p in self.profiles.items()]}
 
     def require_bridge(self):
@@ -337,6 +338,87 @@ class Studio:
             except HueError:
                 report['refresh_error'] = 'No se pudo actualizar el estado; vuelve a conectar el bridge.'
             return report
+        if route in ('/api/scene-read', '/api/scene-members'):
+            bridge = self.require_bridge()
+            self.data = bridge.snapshot()
+            sid = body.get('id')
+            if body.get('bridge') != self.data['config'].get('bridgeid') or sid not in self.data['scenes']:
+                raise HueError('La escena o el Bridge activo ha cambiado.')
+            path = '/scenes/' + sid
+            scene = bridge.request('GET', path)
+            previous = scene.get('lights', list(scene.get('lightstates', {})))
+            if route == '/api/scene-read':
+                return scene
+            lights = body.get('lights')
+            if not isinstance(lights, list) or not lights or any(
+                    not isinstance(lid, str) or lid not in self.data['lights'] for lid in lights):
+                raise HueError('Selecciona al menos una luz disponible.')
+            if sorted(previous) != sorted(body.get('previous', [])):
+                raise HueError('Los dispositivos han cambiado. Vuelve a abrir la escena.')
+            needs_copy = scene.get('type') == 'GroupScene' or bool(scene.get('locked'))
+            if needs_copy != body.get('copy'):
+                raise HueError('Las propiedades de la escena han cambiado.')
+            lights = list(dict.fromkeys(lights))
+            changes = body.get('states', {})
+            if not isinstance(changes, dict) or any(
+                    lid not in lights or not isinstance(settings, dict) or
+                    set(settings) - {'on', 'bri'} or
+                    ('on' in settings and type(settings['on']) is not bool) or
+                    ('bri' in settings and (type(settings['bri']) is not int or not 1 <= settings['bri'] <= 254))
+                    for lid, settings in changes.items()):
+                raise HueError('Ajustes de luz inválidos.')
+            if needs_copy:
+                name = str(body.get('name') or '').strip()
+                if not 1 <= len(name) <= 32:
+                    raise HueError('Escribe un nombre de hasta 32 caracteres.')
+                states = {}
+                for lid in lights:
+                    saved = scene.get('lightstates', {}).get(lid)
+                    if lid in previous and saved is None:
+                        raise HueError('Falta el estado guardado de una luz de la escena original.')
+                    states[lid] = {**(saved or light_state(self.data['lights'][lid]['state'])), **changes.get(lid, {})}
+                result = bridge.request('POST', '/scenes', {'type': 'LightScene', 'name': name,
+                    'lights': lights, 'lightstates': states, 'recycle': False})
+                sid = result[0]['success']['id']
+            else:
+                if set(lights) != set(previous):
+                    bridge.request('PUT', path, {'lights': lights})
+                for lid, settings in changes.items():
+                    bridge.request('PUT', path + '/lightstates/' + lid, settings)
+            self.data = bridge.snapshot()
+            actual = bridge.request('GET', '/scenes/' + sid)
+            if set(actual.get('lights', [])) != set(lights) or any(
+                    actual.get('lightstates', {}).get(lid, {}).get(k) != v
+                    for lid, settings in changes.items() for k, v in settings.items()):
+                raise HueError('El Bridge no confirmó todos los cambios. Revisa la escena.')
+            return {'id': sid}
+        if route == '/api/assignment':
+            bridge = self.require_bridge()
+            self.data = bridge.snapshot()
+            light, target, origin = (body.get(key) for key in ('light', 'target', 'origin'))
+            groups = self.data['groups']
+            if body.get('bridge') != self.data['config'].get('bridgeid'):
+                raise HueError('El Bridge activo ha cambiado.')
+            if light not in self.data['lights'] or groups.get(target, {}).get('type') not in ('Zone', 'Room'):
+                raise HueError('El dispositivo o el destino ya no están disponibles.')
+            if origin and (origin == target or groups[target]['type'] != 'Zone' or
+                           groups.get(origin, {}).get('type') != 'Zone' or light not in groups[origin]['lights']):
+                raise HueError('La zona de origen ha cambiado.')
+            if light not in groups[target]['lights']:
+                bridge.request('PUT', '/groups/' + target, {'lights': groups[target]['lights'] + [light]})
+            self.data = bridge.snapshot()
+            if light not in self.data['groups'].get(target, {}).get('lights', []):
+                raise HueError('El Bridge no confirmó la asignación al destino.')
+            if origin:
+                try:
+                    members = self.data['groups'][origin]['lights']
+                    bridge.request('PUT', '/groups/' + origin, {'lights': [lid for lid in members if lid != light]})
+                    self.data = bridge.snapshot()
+                    if light in self.data['groups'].get(origin, {}).get('lights', []):
+                        raise HueError('La luz sigue en la zona de origen.')
+                except (KeyError, HueError) as exc:
+                    raise HueError('Destino confirmado. Revisa la zona de origen: ' + str(exc)) from exc
+            return {'success': True}
         if route == '/api/resource':
             bridge = self.require_bridge()
             kind, rid = body.get('kind'), str(body.get('id', ''))
@@ -353,11 +435,14 @@ class Studio:
                 raise HueError('Propiedad no editable.')
             if method == 'POST' and kind not in ('groups', 'scenes', 'schedules', 'rules'):
                 raise HueError('Empareja los dispositivos físicos con la aplicación Hue.')
-            if method == 'DELETE' and kind not in ('groups', 'scenes', 'schedules', 'rules', 'resourcelinks'):
-                raise HueError('La eliminación física de dispositivos no está habilitada.')
+            if method == 'DELETE':
+                if section or rid == '0' and kind == 'groups' or rid not in self.data[kind]:
+                    raise HueError('Selecciona un recurso eliminable del Bridge.')
+                if type(body.get('backup', True)) is not bool:
+                    raise HueError('La opción de copia debe ser verdadera o falsa.')
             if method == 'PUT' and not section and kind in ('lights', 'sensors') and set(payload) - {'name'}:
                 raise HueError('Edita el nombre aquí; el estado y la configuración tienen su propio editor.')
-            if method == 'DELETE':
+            if method == 'DELETE' and body.get('backup', True):
                 self.backup('antes de eliminar')
             path = '/' + kind + (('/' + rid) if method != 'POST' else '') + (('/' + section) if section else '')
             result = bridge.request(method, path, payload if method != 'DELETE' else None)

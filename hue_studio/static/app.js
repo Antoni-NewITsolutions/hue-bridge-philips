@@ -2,8 +2,8 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let state, page = 'overview', query = '', filter = 'all', busy = false, toastTimer, selectedRelation = null;
-const names = {overview:'Vista general',bridge:'Bridge',lights:'Dispositivos',groups:'Habitaciones y zonas',scenes:'Escenas',relations:'Relaciones',backups:'Copias de seguridad',advanced:'Explorador'};
-const icons = {overview:'▦',bridge:'▣',lights:'♧',groups:'▱',scenes:'◐',relations:'⌘',backups:'▤',advanced:'☷'};
+const names = {overview:'Vista general',bridge:'Bridge',lights:'Dispositivos',groups:'Zonas',scenes:'Escenas',relations:'Relaciones',advanced:'Explorador',backups:'Copias de seguridad'};
+const icons = {overview:'▦',bridge:'▣',lights:'♧',groups:'▱',scenes:'✧',relations:'⌘',backups:'▤',advanced:'☷'};
 const entries = kind => Object.entries(state.resources[kind] || {});
 const canWrite = () => state.connected ? '' : 'disabled';
 const button = (text,action,extra='',cls='') => `<button class="button ${cls}" data-action="${action}" ${extra}>${text}</button>`;
@@ -39,14 +39,156 @@ function bridgePage(){
  return heading('Tu Bridge','Identidad, conexión y capacidades que informa el puente.',button('↻ Actualizar','refresh',canWrite())+button(state.connected?'Cambiar Bridge':'Conectar Bridge','connect','','primary'))+
  `<section class="bridge-panel"><div class="bridge-visual"><img src="/bridge-illustration.svg" alt="Ilustración de un Hue Bridge"><span class="bridge-model">${esc(val(b.model_name,'Bridge Philips Hue'))}</span></div><div class="bridge-summary"><div class="eyebrow">${state.connected?'PUENTE ACTIVO':'SIN CONEXIÓN'}</div><h2>${esc(val(b.name,'Hue Bridge'))}</h2><p>${state.connected?'Conectado a esta red local.':'Vista basada en los datos disponibles; conecta un Bridge para consultar su estado actual.'}</p><div class="bridge-status ${state.connected?'is-connected':''}"><span class="dot"></span>${state.connected?'Conectado':'Desconectado'}${state.connected&&state.host?` · ${esc(state.host)}`:''}</div><div class="bridge-actions">${button(state.connected?'Administrar conexión':'Conectar ahora','connect','','small')}${state.connected?button('Desconectar','disconnect','','small'):''}</div></div></section>`+
  `<section class="bridge-section"><div class="page-heading"><div><h2>Características</h2><p class="subheading">Datos leídos del Bridge. Las credenciales de aplicación no se muestran.</p></div></div><div class="bridge-facts">${[['Modelo',val(b.model_name)],['Identificador Bridge',val(b.bridge_id)],['Dirección local',val(state.host,state.connected?'No informado':'No conectado')],['Firmware',val(b.firmware)],['API v1',val(b.api_v1)],['Canal Zigbee',val(b.zigbee_channel)],['Transporte',val(b.transport,state.connected?'No informado':'No conectado')],['API v2',v2Text]].map(([label,value])=>`<div class="bridge-fact"><small>${esc(label)}</small><strong>${esc(value)}</strong></div>`).join('')}</div><div class="notice">La detección de API v2 consulta únicamente su endpoint de información. Hue Studio sigue usando la API v1 para las operaciones actuales.</div></section>`+
- `<section class="bridge-section"><div class="page-heading"><div><h2>Recursos del hogar</h2><p class="subheading">Conteo de recursos de la última lectura disponible.</p></div></div><div class="bridge-counts">${[['Luces',counts.lights],['Sensores y accesorios',counts.sensors],['Habitaciones y zonas',counts.groups],['Escenas',counts.scenes]].map(([label,n])=>`<div><strong>${Number(n)||0}</strong><span>${label}</span></div>`).join('')}</div></section>`+
+ `<section class="bridge-section"><div class="page-heading"><div><h2>Recursos del hogar</h2><p class="subheading">Conteo de recursos de la última lectura disponible.</p></div></div><div class="bridge-counts">${[['Luces',counts.lights],['Sensores y accesorios',counts.sensors],['Zonas',counts.groups],['Escenas',counts.scenes]].map(([label,n])=>`<div><strong>${Number(n)||0}</strong><span>${label}</span></div>`).join('')}</div></section>`+
  `<section class="bridge-section"><div class="page-heading"><div><h2>Bridges guardados</h2><p class="subheading">Puedes cambiar de puente; las claves permanecen en este ordenador.</p></div></div>${profiles.length?`<div class="saved-bridges">${profiles.map(p=>`<article class="saved-bridge ${state.connected&&p.host===state.host?'current':''}"><div><strong>${esc(p.name||p.host)}</strong><small>${esc(p.host)} · ${p.legacy?'HTTP':'HTTPS'}${state.connected&&p.host===state.host?' · Conectado':''}</small></div>${state.connected&&p.host===state.host?'<span class="badge">Activo</span>':button('Conectar','connect-profile',`data-host="${esc(p.host)}"`,'small')}</article>`).join('')}</div>`:'<div class="empty">Todavía no hay Bridges guardados. Conecta uno para añadirlo aquí.</div>'}</section>`;
 }
-function devices(){const sensors=filter==='sensors';let items=entries(sensors?'sensors':'lights').filter(([,r])=>matches(r));if(filter==='on')items=items.filter(([,r])=>r.state?.on);if(filter==='offline')items=items.filter(([,r])=>r.state?.reachable===false);
- return heading('Tus dispositivos','Cada luz y cada accesorio, en su lugar.',button('⌕ Buscar dispositivos nuevos','device-scan',canWrite(),'small')+button('↻ Actualizar','refresh',canWrite()))+`<div class="notice device-scan-note">La búsqueda inicia el emparejamiento de luces y sensores compatibles en el Bridge. Puede tardar unos 40 segundos; mantén el dispositivo encendido y cerca del Bridge.</div>`+searchbar(filterButtons([['all','Luces'],['on','Encendidas'],['offline','Sin conexión'],['sensors','Accesorios']]))+`<section class="grid">${items.map(([id,r])=>sensors?`<article class="card"><div class="card-top"><span class="tile-icon">⌘</span><span class="badge">${esc(r.type)}</span></div><h3>${esc(r.name)}</h3><span class="muted">${esc(r.modelid)} ${r.config?.battery!==undefined?'· Batería '+r.config.battery+'%':''}</span><div class="card-bottom"><span>${esc(r.manufacturername)}</span>${button('Detalles ↗','detail',`data-kind="sensors" data-id="${esc(id)}"`,'link')}</div></article>`:lightCard(id,r)).join('')||empty('No hay dispositivos con este filtro.')}</section>`;
+let managementSelection, draggedLight;
+function communication(kind,r){
+ const reachable=kind==='sensors'?r.config?.reachable:r.state?.reachable;
+ return !state.connected?'Datos guardados':reachable===true?'Responde':reachable===false?'Sin comunicación':'Estado desconocido';
 }
-function groups(){return heading('Un espacio para cada momento','Organiza habitaciones y combina luces en zonas.',button('＋ Nuevo espacio','new-group',canWrite(),'primary'))+searchbar(filterButtons([['all','Todos'],['Room','Habitaciones'],['Zone','Zonas'],['LightGroup','Grupos']]))+`<section class="grid">${entries('groups').filter(([,g])=>matches(g)&&(filter==='all'||g.type===filter)).map(([id,g])=>groupCard(id,g)).join('')||empty('No hay espacios con este filtro.')}</section>`;}
-function scenes(){return heading('El ambiente perfecto','Escenas guardadas en tu bridge.',button('＋ Guardar ambiente actual','new-scene',canWrite(),'primary'))+searchbar()+`<section class="grid">${entries('scenes').filter(([,s])=>matches(s)).map(([id,s],i)=>`<article class="card"><div class="card-top"><span class="tile-icon" style="background:hsl(${205+(i%4)*5} 66% 94%);color:hsl(${205+(i%4)*5} 48% 53%)">◐</span><span class="badge">${s.lights?.length||Object.keys(s.lightstates||{}).length} luces</span></div><h3>${esc(s.name)}</h3><span class="muted" ${s.group&&state.resources.groups?.[s.group]?'data-no-i18n':''}>${esc(state.resources.groups?.[s.group]?.name||'Escena de luces')}</span><div class="card-bottom">${button('▷ Activar','recall',`data-id="${esc(id)}" ${canWrite()}`,'small')}${button('Detalles ↗','detail',`data-kind="scenes" data-id="${esc(id)}"`,'link')}</div></article>`).join('')||empty('No hay escenas con este filtro.')}</section>`;}
+function management(){
+ const spaces=orderedRelationGroups();
+ const members=(kind,id)=>spaces.filter(([,g])=>g[kind]?.includes(id));
+ const zoneName=([kind,id])=>members(kind,id).filter(([,g])=>g.type==='Zone').map(([,g])=>g.name).join(', ')||'Sin zona';
+ const all=['lights','sensors'].flatMap(kind=>entries(kind).map(([id,r])=>[kind,id,r]));
+ const rows=all.filter(([kind,id,r])=>(matches(r)||members(kind,id).some(([,g])=>matches(g)))&&(filter!=='offline'||communication(kind,r)==='Sin comunicación')&&(filter!=='on'||kind==='lights'&&r.state?.on)&&(filter!=='sensors'||kind==='sensors')).sort((a,b)=>alphabetic(zoneName(a),zoneName(b))||alphabetic(a[2].name,b[2].name));
+ const visibleSpaces=spaces.filter(([id,g])=>(page!=='groups'||filter==='all'||filter===g.type)&&(matches(g)||rows.some(([k,i])=>g[k]?.includes(i))));
+ const selected=managementSelection||{}, item=state.resources[selected.kind]?.[selected.id];
+ const groupSelected=selected.kind==='groups',deviceSelected=['lights','sensors'].includes(selected.kind);
+ const columns=[{x:25,w:195,step:0},{x:330,w:210,step:58},{x:680,w:220,step:43}];
+ const y=(col,i)=>90+columns[col].step*i;
+ const height=90+Math.max(350,visibleSpaces.length*58,rows.length*43);
+ const focused=groupSelected||deviceSelected;
+ function node(col,i,kind,id,name,related,hint){
+  const {x,w}=columns[col],top=y(col,i)-17;
+  const picked=selected.kind===kind&&selected.id===id;
+  const drag=kind==='lights'&&state.connected?'draggable="true"':'';
+  return `<g class="node ${picked?'selected':focused&&!related?'faded':''}"><rect x="${x}" y="${top}" width="${w}" height="36" rx="9"/><text data-no-i18n x="${x+12}" y="${top+22}">${esc(name.length>28?name.slice(0,26)+'…':name)}</text><foreignObject x="${x}" y="${top}" width="${w}" height="36"><button class="manage-hit" data-manage="${kind}" data-id="${esc(id)}" aria-label="${esc(name+' · '+hint)}" title="${esc(name+' · '+hint)}" aria-pressed="${picked}" ${drag}></button></foreignObject></g>`;
+ }
+ const edges=[];
+ function connect(c,j,t,i,related){
+  const x=columns[c].x+columns[c].w,X=columns[t].x,m=(x+X)/2;
+  edges.push(`<path class="edge ${!selected.kind?'':related?'active':'faded'}" d="M${x} ${y(c,j)} C${m} ${y(c,j)} ${m} ${y(t,i)} ${X} ${y(t,i)}"/>`);
+ }
+ const nodes=[node(0,0,'bridge','',state.resources.config?.name||'Bridge',true,'Bridge')];
+ visibleSpaces.forEach(([gid,g],j)=>{
+  const related=groupSelected?selected.id===gid:!deviceSelected||g[selected.kind]?.includes(selected.id);
+  connect(0,0,1,j,related);
+  nodes.push(node(1,j,'groups',gid,g.name,related,g.type));
+ });
+ rows.forEach(([kind,id,r],i)=>{
+  const related=groupSelected?item?.[kind]?.includes(id):!deviceSelected||(selected.kind===kind&&selected.id===id);
+  nodes.push(node(2,i,kind,id,r.name||id,related,communication(kind,r)));
+  let linked=false;
+  visibleSpaces.forEach(([gid,g],j)=>{
+   if(g[kind]?.includes(id)){connect(1,j,2,i,related&&(!groupSelected||gid===selected.id));linked=true}
+  });
+  if(!linked&&!members(kind,id).length)connect(0,0,2,i,related);
+ });
+ const titles=['BRIDGE','ZONAS','DISPOSITIVOS'].map((title,i)=>`<text class="column-title" x="${columns[i].x}" y="32">${title}</text>`);
+ const relatedScenes=entries('scenes').filter(([,s])=>{const uses=id=>s.lights?.includes(id)||id in (s.lightstates||{})||state.resources.groups?.[s.group]?.lights?.includes(id);return groupSelected?s.group===selected.id||item?.lights?.some(uses):selected.kind==='lights'&&uses(selected.id)});
+ const list=(title,items)=>`<h3>${title} · ${items.length}</h3>${items.map(([k,id,r])=>button(esc(r.name||id),'detail',`data-kind="${k}" data-id="${esc(id)}"`,'small')).join(' ')||'—'}`;
+ const actions=page==='groups'?button('＋ Nuevo espacio','new-group',canWrite()):button('Buscar dispositivos nuevos','device-scan',canWrite());
+ let panel='<p>Selecciona un dispositivo o un espacio.</p>';
+ if(selected.kind==='bridge')panel=`<h2>${esc(state.resources.config?.name||'Bridge')}</h2><p>${spaces.length} espacios · ${all.length} dispositivos</p>`;
+ if(item){
+ panel=`<h2 data-no-i18n>${esc(item.name)}</h2><p>${esc(item.type)} · ID ${esc(selected.id)}</p>`;
+ if(deviceSelected)panel+=`<p>${communication(selected.kind,item)} · ${esc(item.modelid)} · ${esc(item.manufacturername)}</p>`+(selected.kind==='lights'?toggle('lights',selected.id,item.state?.on)+(item.state?.bri!==undefined?`<p>Brillo · ${Math.round(item.state.bri/254*100)} % <input type="range" min="1" max="254" value="${item.state.bri}" data-control="bri" data-kind="lights" data-id="${esc(selected.id)}" aria-label="Brillo" ${canWrite()}></p>`:''):'')+(item.config?.battery!==undefined?`<p>Batería · ${esc(item.config.battery)} %</p>`:'')+list('Habitaciones, zonas y grupos',members(selected.kind,selected.id).map(([id,g])=>['groups',id,g]));
+ if(groupSelected)panel+=list('Dispositivos',all.filter(([k,id])=>item[k]?.includes(id)));
+ panel+=list('Escenas relacionadas',relatedScenes.map(([id,r])=>['scenes',id,r]))+'<hr>'+button('Ver propiedades ↗','detail',`data-kind="${selected.kind}" data-id="${esc(selected.id)}"`);
+ if(selected.kind==='lights')panel+=` <button class="button" data-assign="${esc(selected.id)}" ${canWrite()}>Asignar o mover…</button>`;
+ if(groupSelected)panel+=button('Editar espacio','edit-group',`data-id="${esc(selected.id)}" ${canWrite()}`);
+ }
+ const filters=page==='groups'?[['all','Todos'],['Room','Habitaciones'],['Zone','Zonas'],['LightGroup','Grupos']]:[['all','Todos'],['offline','Sin conexión'],['on','Encendidas'],['sensors','Accesorios']];
+ return heading(names[page],'Selecciona un elemento para consultar sus asignaciones.',actions+button('Actualizar','refresh',canWrite()))+searchbar(filterButtons(filters))+`<div class="relation-layout"><section class="graph manage-scroll"><svg width="100%" viewBox="0 0 920 ${height}" aria-label="Dispositivos y espacios del Bridge">${titles.join('')}${edges.join('')}${nodes.join('')}</svg></section><aside class="manage-panel">${panel}</aside></div>`;
+}
+function assignment(id,target){
+ const groups=orderedRelationGroups().filter(([,g])=>['Room','Zone'].includes(g.type));
+ const destinations=groups.filter(([,g])=>!g.lights?.includes(id));
+ if(target&&!destinations.some(([gid])=>gid===target)||!destinations.length){toast('Selecciona otro espacio compatible.');return}
+ const options=items=>items.map(([gid,g])=>`<option value="${esc(gid)}" ${target===gid?'selected':''}>${esc(g.name)} · ${esc(g.type)}</option>`).join('');
+ const origins=groups.filter(([,g])=>g.type==='Zone'&&g.lights?.includes(id));
+ modal('Asignar o mover',`<h3>${esc(state.resources.lights[id].name)}</h3><label>Destino<select id="assignment-target">${options(destinations)}</select></label><p>Al elegir una habitación se actualiza la habitación anterior. Para mover entre zonas, selecciona también la zona de origen.</p><label>Zona de origen<select id="assignment-origin"><option value="">Conservar zonas actuales</option>${options(origins)}</select></label><div class="modal-actions">${button('Cancelar','close')}<button class="button primary" data-apply-assignment="${esc(id)}">Confirmar asignación</button></div>`);
+ const update=()=>{$('#assignment-origin').disabled=state.resources.groups[$('#assignment-target').value].type!=='Zone'};$('#assignment-target').onchange=update;update();
+}
+document.addEventListener('dragstart',e=>{draggedLight=e.target.closest('[draggable="true"][data-manage="lights"]')?.dataset.id;if(draggedLight)e.dataTransfer.setData('text/plain',draggedLight)});
+document.addEventListener('dragend',()=>{draggedLight=null});
+document.addEventListener('dragover',e=>{if(draggedLight&&e.target.closest('[data-manage="groups"]'))e.preventDefault()});
+document.addEventListener('drop',e=>{const g=e.target.closest('[data-manage="groups"]');if(draggedLight&&g){e.preventDefault();assignment(draggedLight,g.dataset.id);draggedLight=null}});
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.manage){const scroll=$('.manage-scroll');const top=scroll.scrollTop,left=scroll.scrollLeft;managementSelection={kind:b.dataset.manage,id:b.dataset.id};render();$('.manage-scroll').scrollTo(left,top)}
+ if(b.dataset.assign)assignment(b.dataset.assign);
+ if(b.dataset.applyAssignment)task('Actualizando asignación…',async()=>{
+ const payload={light:b.dataset.applyAssignment,target:$('#assignment-target').value,origin:$('#assignment-origin').disabled?'':$('#assignment-origin').value,bridge:state.resources.config?.bridgeid};
+ try{await api('assignment',payload);toast('Asignación verificada.')}finally{close();await reload()}
+ });
+});
+let sceneFocus=null;
+function sceneMembers(scene){
+ return scene.lights??(scene.lightstates?Object.keys(scene.lightstates):state.resources.groups?.[scene.group]?.lights??[]);
+}
+function scenes(){
+ const all=entries('scenes').sort(([,a],[,b])=>alphabetic(a.name,b.name));
+ const lights=entries('lights').sort(([,a],[,b])=>alphabetic(a.name,b.name));
+ const shown=all.filter(([,s])=>matches(s)||lights.some(([id,l])=>sceneMembers(s).includes(id)&&matches(l)));
+ const firstScene=shown[0]?.[0];
+ const focus=sceneFocus?.kind==='lights'||shown.some(([id])=>id===sceneFocus?.id)?sceneFocus:
+  firstScene?{kind:'scenes',id:firstScene}:null;
+ const scene=focus?.kind==='scenes'?state.resources.scenes[focus.id]:null;
+ const used=new Set(scene?sceneMembers(scene):shown.flatMap(([,s])=>sceneMembers(s)));
+ const devices=lights.filter(([id])=>used.has(id));
+ const linked=(kind,id)=>!focus||(focus.kind===kind?focus.id===id:kind==='lights'?scene&&sceneMembers(scene).includes(id):sceneMembers(state.resources.scenes[id]).includes(focus.id));
+ const node=(kind,id,r,x,y)=>{
+ const picked=focus?.kind===kind&&focus.id===id;
+ return `<g class="node ${picked?'selected':linked(kind,id)?'':'faded'}" role="button" tabindex="0" aria-pressed="${picked}" aria-label="${esc(r.name)}" data-action="scene-focus" data-kind="${kind}" data-id="${esc(id)}"><rect x="${x}" y="${y-17}" width="300" height="36" rx="9"/><text data-no-i18n x="${x+12}" y="${y+5}">${esc(r.name||id)}</text></g>`;
+ };
+ const offset=scene?shown.findIndex(([id])=>id===focus.id)*48:0;
+ const positions=new Map(devices.map(([id],i)=>[id,85+offset+i*44]));
+ let lines='',nodes='';
+ shown.forEach(([id,s],i)=>{
+ const y=85+i*48;nodes+=node('scenes',id,s,30,y);
+ if(scene&&id!==focus.id)return;
+ for(const lid of sceneMembers(s)){
+ const end=positions.get(lid);if(end===undefined)continue;
+ const active=linked('scenes',id)&&linked('lights',lid);
+ lines+=`<path class="edge ${focus?(active?'active':'faded'):''}" d="M330 ${y} C445 ${y} 445 ${end} 560 ${end}"/>`;
+ }});
+ devices.forEach(([id,l])=>{nodes+=node('lights',id,l,560,positions.get(id))});
+ const jump=(kind,id,r)=>button(esc(r.name||id),'scene-focus',`data-kind="${kind}" data-id="${esc(id)}"`,'small');
+ let panel='<p>Selecciona una escena o una luz para ver sus relaciones.</p>';
+ if(scene){
+ panel=`<h2 data-no-i18n>${esc(scene.name)}</h2><p>${esc(state.resources.groups?.[scene.group]?.name||'Escena de luces')}</p>`+
+ button('Activar','recall',`data-id="${esc(focus.id)}" ${canWrite()}`)+button('Editar dispositivos','scene-edit',`data-id="${esc(focus.id)}" ${canWrite()}`)+button('Detalles ↗','detail',`data-kind="scenes" data-id="${esc(focus.id)}"`)+
+ `<h3>Luces de la escena · ${devices.length}</h3>`+(devices.map(([id,l])=>`<button class="relation-item" data-action="scene-focus" data-kind="lights" data-id="${esc(id)}"><span data-no-i18n>${esc(l.name)}</span><small data-no-i18n>${esc(roomName(id))}</small></button>`).join('')||empty('Sin luces asociadas.'));
+ }else if(focus?.kind==='lights'&&state.resources.lights[focus.id]){
+ panel=`<h2 data-no-i18n>${esc(state.resources.lights[focus.id].name)}</h2><h3>Escenas relacionadas</h3>`+all.filter(([,s])=>sceneMembers(s).includes(focus.id)).map(([id,s])=>jump('scenes',id,s)).join(' ');
+ }
+ return heading('Escenas','Selecciona una escena para ver sus luces.',button('＋ Guardar ambiente actual','new-scene',canWrite(),'primary'))+searchbar()+`<div class="relation-layout"><section class="graph">${shown.length?`<svg width="100%" viewBox="0 0 920 ${100+Math.max(shown.length*48,offset+devices.length*44,280)}"><text class="column-title" x="30" y="32">ESCENAS</text><text class="column-title" x="560" y="32">LUCES</text>${lines}${nodes}</svg>`:empty('No hay escenas con este filtro.')}</section><aside class="manage-panel">${panel}</aside></div>`;
+}
+async function sceneEditor(id){
+ const bridge=state.resources.config.bridgeid;
+ const scene=await api('scene-read',{id,bridge});
+ const members=sceneMembers(scene), copy=scene.type==='GroupScene'||scene.locked;
+ const lights=entries('lights').sort(([,a],[,b])=>alphabetic(a.name,b.name));
+ modal('Editar dispositivos',`<h3 data-no-i18n>${esc(scene.name)}</h3>${copy?'<p>Esta escena pertenece a un grupo o está bloqueada. Los cambios se guardarán en una escena de luces independiente.</p><label>Nombre de la copia<input class="text-input" id="scene-copy-name" maxlength="32" value="'+esc((scene.name.slice(0,24)+' · copia'))+'"></label>':''}<p>Marca las luces que participarán. Desmarcar una luz la retira de esta escena.</p><div class="check-list">${lights.map(([lid,l])=>{
+ const saved=scene.lightstates?.[lid]||l.state||{};
+ return `<div class="scene-member"><label><input type="checkbox" name="scene-member" value="${esc(lid)}" ${members.includes(lid)?'checked':''}><span data-no-i18n>${esc(l.name)}</span></label><div><label>Estado <select data-setting="on" data-light="${esc(lid)}" data-initial="${Boolean(saved.on)}"><option value="true" ${saved.on?'selected':''}>Encendida</option><option value="false" ${saved.on?'':'selected'}>Apagada</option></select></label>${'bri' in (l.state||{})?`<label>Brillo (1–254) <input type="number" min="1" max="254" data-setting="bri" data-light="${esc(lid)}" data-initial="${esc(saved.bri??l.state.bri)}" value="${esc(saved.bri??l.state.bri)}"></label>`:''}</div></div>`;
+ }).join('')}</div><div class="modal-actions">${button('Cancelar','close')}<button class="button primary" id="save-members">${copy?'Crear copia con estas luces':'Guardar dispositivos'}</button></div>`);
+ $('#save-members').onclick=()=>task('Guardando escena…',async()=>{
+ const selected=[...document.querySelectorAll('input[name="scene-member"]:checked')].map(e=>e.value);
+ const states={};
+ for(const input of document.querySelectorAll('#dialog [data-setting]')){
+ if(!selected.includes(input.dataset.light)||input.value===input.dataset.initial)continue;
+ (states[input.dataset.light]??={})[input.dataset.setting]=input.dataset.setting==='on'?input.value==='true':Number(input.value);
+ }
+ let result;
+ try{result=await api('scene-members',{id,bridge,previous:members,lights:selected,states,copy,name:$('#scene-copy-name')?.value})}
+ catch(error){await api('refresh',{}).then(reload).catch(()=>{});throw error}
+ sceneFocus={kind:'scenes',id:result.id};close();await reload();toast('Escena guardada.');
+ });
+}
 const alphabetic=(a,b)=>String(a||'').localeCompare(String(b||''),language,{numeric:true,sensitivity:'base'});
 function orderedRelationGroups(){const priority={Room:0,Zone:1,LightGroup:2};return entries('groups').sort(([,a],[,b])=>(priority[a.type]??3)-(priority[b.type]??3)||alphabetic(a.name,b.name));}
 function orderedRelationLights(){
@@ -85,7 +227,7 @@ function relations(){
  const height=Math.max(groups.length*58,lights.length*43,350)+90;
  const positions=new Map(lights.map(([id],i)=>[id,90+i*43]));
  const selected=selectedRelation, selectedGroup=selected?.kind==='groups'?selected.id:null,selectedLight=selected?.kind==='lights'?selected.id:null;
- let svg=`<svg viewBox="0 0 920 ${height}" width="100%" role="img" aria-label="Relaciones entre bridge, espacios y luces"><text class="column-title" x="30" y="32">BRIDGE</text><text class="column-title" x="330" y="32">HABITACIONES Y ZONAS</text><text class="column-title" x="680" y="32">LUCES</text>`;
+ let svg=`<svg viewBox="0 0 920 ${height}" width="100%" role="img" aria-label="Relaciones entre bridge, espacios y luces"><text class="column-title" x="30" y="32">BRIDGE</text><text class="column-title" x="330" y="32">ZONAS</text><text class="column-title" x="680" y="32">LUCES</text>`;
  const edge=(x1,y1,x2,y2,active)=>`<path class="edge ${selected?(active?'active':'faded'):''}" d="M${x1},${y1} C${(x1+x2)/2},${y1} ${(x1+x2)/2},${y2} ${x2},${y2}"/>`;
  groups.forEach(([gid,g],i)=>{const related=selectedLight&&g.lights?.includes(selectedLight);svg+=edge(220,90,330,90+i*58,!selected||selected.kind==='bridge'||gid===selectedGroup||related);g.lights?.forEach(id=>{if(positions.has(id))svg+=edge(540,90+i*58,680,positions.get(id),!selected||selected.kind==='bridge'||gid===selectedGroup||id===selectedLight);});});
  lights.forEach(([lid],i)=>{if(!groups.some(([,g])=>g.lights?.includes(lid)))svg+=edge(220,90,680,90+i*43,!selected||selected.kind==='bridge'||lid===selectedLight);});
@@ -97,12 +239,29 @@ function relations(){
 }
 function advanced(){const kinds=['lights','sensors','groups','scenes','schedules','rules','resourcelinks'];const kind=kinds.includes(filter)?filter:'sensors';return heading('Explorador de recursos','Consulta todas las propiedades y edita los campos compatibles del bridge.')+searchbar(filterButtons(kinds.map(k=>[k,({lights:'Luces',sensors:'Sensores',groups:'Grupos',scenes:'Escenas',schedules:'Horarios',rules:'Reglas',resourcelinks:'Enlaces'})[k]])))+`<div class="table-wrap"><table><thead><tr><th>RECURSO</th><th>TIPO</th><th>ID</th><th></th></tr></thead><tbody>${entries(kind).filter(([,r])=>matches(r)).map(([id,r])=>`<tr><td class="name">${esc(r.name||r.description||'Recurso')}</td><td>${esc(r.type||kind)}</td><td>${esc(id)}</td><td>${button('Inspeccionar ↗','detail',`data-kind="${kind}" data-id="${esc(id)}"`,'small')}</td></tr>`).join('')}</tbody></table>${entries(kind).length?'':empty('No hay recursos de este tipo.')}</div>`;}
 function backups(){return heading('Tu configuración, a salvo','Copias locales, portables y con restauración revisable.',button('↑ Importar JSON','import')+button('＋ Crear copia completa','backup',canWrite(),'primary'))+`<div class="notice">Una copia nueva incluye los estados de cada escena. Al restaurar se recuperan luces emparejadas, grupos compatibles y escenas; las automatizaciones, integraciones y emparejamientos requieren revisión manual. Las escenas se crean como copias nuevas.</div><div id="backup-list" class="table-wrap"><div class="empty">Cargando copias…</div></div><input type="file" id="backup-file" accept=".json,application/json" hidden>`;}
-async function loadBackups(){try{const rows=await api('backups');if(page!=='backups')return;$('#backup-list').innerHTML=rows.length?`<table><thead><tr><th>COPIA</th><th>FECHA</th><th>TAMAÑO</th><th>ACCIONES</th></tr></thead><tbody>${rows.map(b=>`<tr><td class="name">${esc(b.name||'Bridge')}<br><small class="muted">${esc(b.label)}</small></td><td>${esc(new Date(b.created_at).toLocaleString(language==='en'?'en-US':language==='fr'?'fr-FR':'es-ES'))}</td><td>${Math.round(b.size/1024)} KB</td><td><a class="button small" href="/api/download/${encodeURIComponent(b.file)}" download="${esc(b.file)}">↓ Descargar</a> ${button('Revisar restauración','preview',`data-file="${esc(b.file)}" ${canWrite()}`,'small')}</td></tr>`).join('')}</tbody></table>`:empty('Todavía no hay copias. Crea una desde el bridge o importa tu hue-export.json.');localize($('#backup-list'));}catch(e){toast(e.message,true);}}
-function render(){ $('#navigation').innerHTML=Object.entries(names).map(([id,n])=>`<button class="nav-item ${page===id?'active':''}" data-action="nav" data-page="${id}"><span class="icon">${icons[id]}</span>${n}${id==='lights'?`<span class="nav-count">${entries('lights').length}</span>`:''}</button>`).join('');$('#crumb').textContent=names[page];$('#connection').className='connection '+(state.connected?'live':'');$('#connection').textContent=state.connected?'● '+state.host:'○ Modo exploración';$('#connection').dataset.action='nav';$('#connection').dataset.page='bridge';$('#foot-status').textContent=state.connected?'Conectado · Actualización manual':'Datos de la exportación · Solo lectura';$('#main').innerHTML=({overview,bridge:bridgePage,lights:devices,groups,scenes,relations,backups,advanced})[page]();localize();if(page==='backups')loadBackups();}
+async function loadBackups(){try{const rows=await api('backups');state.backup_count=rows.length;const badge=$('#navigation [data-page="backups"] .nav-count');if(badge)badge.textContent=rows.length;if(page!=='backups')return;$('#backup-list').innerHTML=rows.length?`<table><thead><tr><th>COPIA</th><th>FECHA</th><th>TAMAÑO</th><th>ACCIONES</th></tr></thead><tbody>${rows.map(b=>`<tr><td class="name">${esc(b.name||'Bridge')}<br><small class="muted">${esc(b.label)}</small></td><td>${esc(new Date(b.created_at).toLocaleString(language==='en'?'en-US':language==='fr'?'fr-FR':'es-ES'))}</td><td>${Math.round(b.size/1024)} KB</td><td><a class="button small" href="/api/download/${encodeURIComponent(b.file)}" download="${esc(b.file)}">↓ Descargar</a> ${button('Revisar restauración','preview',`data-file="${esc(b.file)}" ${canWrite()}`,'small')}</td></tr>`).join('')}</tbody></table>`:empty('Todavía no hay copias. Crea una desde el bridge o importa tu hue-export.json.');localize($('#backup-list'));}catch(e){toast(e.message,true);}}
+function navigationCounts(){
+ const lights=entries('lights'), groups=entries('groups');
+ const assigned=new Set(), known=new Set(lights.map(([id])=>id));
+ let relations=groups.length;
+ for(const [,group] of groups){
+  for(const id of group.lights||[]){
+   if(known.has(id)){relations++;assigned.add(id)}
+  }
+ }
+ return {
+  bridge:state.profiles.length, lights:lights.length+entries('sensors').length,
+  groups:groups.length, scenes:entries('scenes').length,
+  relations:relations+lights.length-assigned.size,
+  advanced:['lights','sensors','groups','scenes','schedules','rules','resourcelinks'].reduce((n,k)=>n+entries(k).length,0),
+  backups:state.backup_count
+ };
+}
+function render(){ const counts=navigationCounts();$('#navigation').innerHTML=Object.entries(names).map(([id,n])=>`<button class="nav-item ${page===id?'active':''}" data-action="nav" data-page="${id}"><span class="icon">${icons[id]}</span>${n}${counts[id]!==undefined?`<span class="nav-count">${counts[id]}</span>`:''}</button>`).join('');$('#crumb').textContent=names[page];$('#connection').className='connection '+(state.connected?'live':'');$('#connection').textContent=state.connected?'● '+state.host:'○ Modo exploración';$('#connection').dataset.action='nav';$('#connection').dataset.page='bridge';$('#foot-status').textContent=state.connected?'Conectado · Actualización manual':'Datos de la exportación · Solo lectura';$('#main').innerHTML=({overview,bridge:bridgePage,lights:management,groups:management,scenes,relations,backups,advanced})[page]();localize();if(page==='backups')loadBackups();}
 function connectDialog(){modal('Conecta tu Hue Bridge',`<p class="subheading">En la misma red que tu ordenador. Puedes cambiar entre bridges guardados.</p><label class="form-label" for="profile">Bridges guardados</label><select id="profile"><option value="">Nuevo bridge…</option>${state.profiles.map(p=>`<option value="${esc(p.host)}">${esc(p.name==='Bridge del proyecto'?translate(p.name):p.name)} · ${esc(p.host)}</option>`).join('')}</select><label class="form-label" for="host">Dirección IP local</label><input class="text-input" id="host" placeholder="192.168.1.10" autocomplete="off" value="${esc(state.host||state.profiles[0]?.host||'')}"><div class="actions" style="margin-top:10px">${button('⌕ Descubrir bridges','discover','','small')}</div><div id="discovered"></div><label class="form-label" for="key">Clave de aplicación (opcional si ya está guardada)</label><input class="text-input" id="key" type="password" autocomplete="new-password" placeholder="O vincula con el botón físico"><label class="form-label"><input id="legacy" type="checkbox" ${state.profiles.find(p=>p.host===(state.host||state.profiles[0]?.host))?.legacy?'checked':''}> Bridge antiguo: conectar por HTTP</label><p class="muted">La conexión HTTPS local acepta el certificado del bridge. Las claves se guardan solo en este ordenador.</p><div class="notice">Primera conexión: pulsa el botón redondo del bridge y después «Vincular». No necesitas tu cuenta de Philips.</div><div class="modal-actions">${state.connected?button('Desconectar','disconnect'):''}${button('Conectar','do-connect')}${button('Vincular','pair','','primary')}</div>`);}
 function detail(kind,id){const r=state.resources[kind]?.[id];if(!r)return;let controls='';if(kind==='lights'){const s=r.state||{};controls=`<div class="actions">${button(s.on?'Apagar':'Encender','toggle',`data-kind="lights" data-id="${esc(id)}" data-on="${!s.on}" ${canWrite()}`)}${button('Identificar ↯','identify',`data-id="${esc(id)}" ${canWrite()}`)}</div>`;if('ct'in s)controls+=`<label class="form-label">Temperatura · fría / cálida</label><input type="range" min="${r.capabilities?.control?.ct?.min||153}" max="${r.capabilities?.control?.ct?.max||500}" value="${s.ct}" data-control="ct" data-kind="lights" data-id="${esc(id)}" aria-label="Temperatura de color" ${canWrite()}>`;if('xy'in s)controls+=`<label class="form-label">Color <input type="color" value="#ffe3a6" data-control="color" data-id="${esc(id)}" aria-label="Color de la luz" ${canWrite()}></label>`;}
 const related=kind==='lights'?entries('groups').filter(([,g])=>g.lights?.includes(id)).map(([gid,g])=>button(`<span data-no-i18n>${esc(g.name)}</span>`,'detail',`data-kind="groups" data-id="${esc(gid)}"`,'small')).join(''):kind==='groups'?(r.lights||[]).map(lid=>button(`<span data-no-i18n>${esc(state.resources.lights[lid]?.name||lid)}</span>`,'detail',`data-kind="lights" data-id="${esc(lid)}"`,'small')).join(''):'';
-modal(r.name||'Propiedades',`<span class="badge">${esc(r.type||kind)} · ${esc(id)}</span><div class="details-grid">${[['Modelo',r.modelid],['Fabricante',r.manufacturername],['Identificador físico',r.uniqueid],['Versión',r.swversion]].filter(([,v])=>v).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>${controls}<label class="form-label" for="resource-name">Nombre</label><div class="actions"><input id="resource-name" class="text-input" value="${esc(r.name||'')}" maxlength="32" style="flex:1">${button('Guardar','rename',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`)}</div>${related?`<label class="form-label">Relaciones</label><div class="actions">${related}</div>`:''}<details><summary>Todas las propiedades · JSON</summary><pre>${esc(JSON.stringify(r,null,2))}</pre></details><div class="modal-actions">${kind==='groups'&&['Room','Zone','LightGroup'].includes(r.type)?button('Editar espacio','edit-group',`data-id="${esc(id)}" ${canWrite()}`):''}${button('Editor avanzado','editor',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`)}${['lights','sensors'].includes(kind)?button('Sustituir dispositivo…','replacement-start',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`,'small'):''}${['groups','scenes','schedules','rules','resourcelinks'].includes(kind)?button('Eliminar','delete-confirm',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`,'danger'):''}</div>`,Boolean(r.name));}
+modal(r.name||'Propiedades',`<span class="badge">${esc(r.type||kind)} · ${esc(id)}</span><div class="details-grid">${[['Modelo',r.modelid],['Fabricante',r.manufacturername],['Identificador físico',r.uniqueid],['Versión',r.swversion]].filter(([,v])=>v).map(([k,v])=>`<div><small>${k}</small>${esc(v)}</div>`).join('')}</div>${controls}<label class="form-label" for="resource-name">Nombre</label><div class="actions"><input id="resource-name" class="text-input" value="${esc(r.name||'')}" maxlength="32" style="flex:1">${button('Guardar','rename',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`)}</div>${related?`<label class="form-label">Relaciones</label><div class="actions">${related}</div>`:''}<details><summary>Todas las propiedades · JSON</summary><pre>${esc(JSON.stringify(r,null,2))}</pre></details><div class="modal-actions">${kind==='groups'&&['Room','Zone','LightGroup'].includes(r.type)?button('Editar espacio','edit-group',`data-id="${esc(id)}" ${canWrite()}`):''}${button('Editor avanzado','editor',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`)}${['lights','sensors'].includes(kind)?button('Sustituir dispositivo…','replacement-start',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`,'small'):''}${['lights','sensors','groups','scenes','schedules','rules','resourcelinks'].includes(kind)?button('Eliminar','delete-confirm',`data-kind="${kind}" data-id="${esc(id)}" ${canWrite()}`,'danger'):''}</div>`,Boolean(r.name));}
 function replacementDialog(kind,oldId){
  const old=state.resources[kind]?.[oldId];if(!old)return;
  const candidates=entries(kind).filter(([id])=>id!==oldId);
@@ -143,15 +302,20 @@ function groupDialog(id){const r=state.resources.groups?.[id]||{};modal(id?'Edit
 async function mutate(kind,id,data,section='',method='PUT'){const result=await api('resource',{kind,id,data,section,method});await reload();if(result.warning)toast(result.warning,true);else toast('Cambios guardados en el bridge.');}
 function rgbToXy(hex){let [r,g,b]=hex.match(/\w\w/g).map(v=>parseInt(v,16)/255).map(v=>v>.04045?((v+.055)/1.055)**2.4:v/12.92);let X=r*.664511+g*.154324+b*.162028,Y=r*.283881+g*.668433+b*.047685,Z=r*.000088+g*.07231+b*.986039;return X+Y+Z?[X/(X+Y+Z),Y/(X+Y+Z)]:[.3127,.329];}
 document.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el||el.disabled)return;const a=el.dataset.action,d=el.dataset;
- if(a==='close'){close();return;}if(a==='nav'){page=d.page;query='';filter='all';selectedRelation=null;render();return;}if(a==='filter'){filter=d.value;render();return;}if(a==='connect'){connectDialog();return;}if(a==='detail'){detail(d.kind,d.id);return;}if(a==='select-relation'){const graph=$('.graph'),scrollTop=graph?.scrollTop||0,scrollLeft=graph?.scrollLeft||0;selectedRelation=selectedRelation?.kind===d.kind&&selectedRelation.id===d.id?null:{kind:d.kind,id:d.id};render();if($('.graph')){$('.graph').scrollTop=scrollTop;$('.graph').scrollLeft=scrollLeft;}return;}if(a==='new-group'||a==='edit-group'){groupDialog(d.id);return;}if(a==='import'){$('#backup-file').click();return;}
+ if(a==='close'){close();return;}if(a==='nav'){page=d.page;query='';filter='all';selectedRelation=null;managementSelection=null;sceneFocus=null;render();return;}if(a==='filter'){filter=d.value;render();return;}if(a==='connect'){connectDialog();return;}if(a==='detail'){detail(d.kind,d.id);return;}if(a==='select-relation'){const graph=$('.graph'),scrollTop=graph?.scrollTop||0,scrollLeft=graph?.scrollLeft||0;selectedRelation=selectedRelation?.kind===d.kind&&selectedRelation.id===d.id?null:{kind:d.kind,id:d.id};render();if($('.graph')){$('.graph').scrollTop=scrollTop;$('.graph').scrollLeft=scrollLeft;}return;}if(a==='new-group'||a==='edit-group'){groupDialog(d.id);return;}if(a==='import'){$('#backup-file').click();return;}
+ if(a==='scene-focus'){const graph=$('.graph'),top=graph.scrollTop,left=graph.scrollLeft;sceneFocus=sceneFocus?.kind===d.kind&&sceneFocus.id===d.id?null:{kind:d.kind,id:d.id};render();$('.graph').scrollTo(left,top);return;}
+ if(a==='scene-edit'){task('Consultando escena…',()=>sceneEditor(d.id));return;}
  if(a==='editor'){const r=state.resources[d.kind][d.id];modal('Editor avanzado',`<p class="subheading">Envia solo propiedades editables. El bridge valida los campos; puede aceptar algunos y rechazar otros.</p><label class="form-label" for="edit-section">Sección</label><select id="edit-section">${(d.kind==='lights'?['','state','config']:d.kind==='groups'?['','action']:d.kind==='sensors'?['','config']:['']).map(s=>`<option value="${s}">${s||'Propiedades del recurso'}</option>`).join('')}</select><label class="form-label" for="edit-json">JSON a enviar</label><textarea id="edit-json" rows="10">${esc(JSON.stringify({name:r.name},null,2))}</textarea><div class="modal-actions">${button('Enviar cambios','save-json',`data-kind="${d.kind}" data-id="${esc(d.id)}"`,'primary')}</div>`);return;}
- if(a==='delete-confirm'){modal('Eliminar recurso',`<p>Se eliminará <strong>${esc(state.resources[d.kind][d.id].name||d.id)}</strong> del bridge. Se creará una copia completa antes de eliminarlo.</p><div class="modal-actions">${button('Cancelar','close')}${button('Crear copia y eliminar','delete',`data-kind="${d.kind}" data-id="${esc(d.id)}"`,'danger')}</div>`);return;}
+ if(a==='delete-confirm'){
+  const target=`data-kind="${esc(d.kind)}" data-id="${esc(d.id)}"`;
+  modal('Eliminar recurso',`<p><strong data-no-i18n>${esc(state.resources[d.kind][d.id].name||d.id)}</strong></p><p>Elige cómo eliminar este recurso del Bridge.</p><div class="modal-actions">${button('Cancelar','close')}${button('Eliminar','delete',target+' data-backup="false"','danger')}${button('Eliminar (realizar backup)','delete',target+' data-backup="true"','danger')}</div>`);return;
+ }
  if(a==='replacement-start'){replacementDialog(d.kind,d.id);return;}
  if(a==='device-scan'){task('Buscando dispositivos nuevos…',scanDevices);return;}
  if(a==='replacement-preview'){task('Comprobando referencias…',async()=>{const plan=await api('replacement-preview',{kind:d.kind,old_id:d.id,new_id:$('#replacement-target').value});replacementPreview(plan);});return;}
  if(a==='replacement-apply'){task('Sustituyendo dispositivo…',async()=>{const result=await api('replacement-apply',{plan_id:d.planId});try{await reload();}catch{}replacementResult(result);});return;}
  if(a==='new-scene'){modal('Guardar el ambiente actual',`<p class="subheading">Se capturará el estado actual de las luces de un espacio.</p><label class="form-label" for="scene-name">Nombre</label><input class="text-input" id="scene-name" maxlength="32" placeholder="Una tarde tranquila"><label class="form-label" for="scene-group">Espacio</label><select id="scene-group">${entries('groups').filter(([,g])=>g.lights?.length).map(([id,g])=>`<option value="${esc(id)}">${esc(g.name)}</option>`).join('')}</select><div class="modal-actions">${button('Guardar escena','save-scene','','primary')}</div>`);return;}
- task(['backup','delete','restore'].includes(a)?'Creando copia completa y procesando… Puede tardar un minuto.':'Conectando con tu bridge…',async()=>{
+ task((['backup','restore'].includes(a)||a==='delete'&&d.backup==='true')?'Creando copia completa y procesando… Puede tardar un minuto.':'Conectando con tu bridge…',async()=>{
   if(a==='do-connect'||a==='pair'){state={...await api('connect',{host:$('#host').value,key:$('#key').value,legacy:$('#legacy').checked,pair:a==='pair'}),token:state.token};close();render();toast('Bridge conectado.');}
   else if(a==='connect-profile'){const profile=state.profiles.find(p=>p.host===d.host);if(!profile)throw Error('Bridge guardado no encontrado.');state={...await api('connect',{host:profile.host,legacy:profile.legacy}),token:state.token};page='bridge';close();render();toast('Bridge conectado.');}
   else if(a==='disconnect'){await api('disconnect',{});close();await reload();}
@@ -166,7 +330,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action]')
   else if(a==='save-group'){const name=$('#group-name').value.trim();if(!name)throw Error('Escribe un nombre para el espacio.');const data={name,lights:[...document.querySelectorAll('input[name=light]:checked')].map(e=>e.value)};if(!d.id)data.type=$('#group-type').value;await mutate('groups',d.id,data,'',d.id?'PUT':'POST');close();}
   else if(a==='save-scene'){const name=$('#scene-name').value.trim(),group=$('#scene-group').value;if(!name||!group)throw Error('Selecciona un espacio y escribe un nombre.');await mutate('scenes','',{name,group,type:'GroupScene',recycle:false},'','POST');close();}
   else if(a==='save-json'){const data=JSON.parse($('#edit-json').value);await mutate(d.kind,d.id,data,$('#edit-section').value);close();}
-  else if(a==='delete'){await mutate(d.kind,d.id,{},'','DELETE');close();}
+  else if(a==='delete'){const result=await api('resource',{kind:d.kind,id:d.id,method:'DELETE',backup:d.backup==='true'});close();sceneFocus=null;managementSelection=null;selectedRelation=null;await reload();toast(result.warning||'Recurso eliminado.',Boolean(result.warning));}
   else if(a==='preview'){const plan=await api('preview',{file:d.file});modal('Revisar restauración',`<p><strong>${plan.operations.length}</strong> operaciones propuestas · <strong>${plan.skipped.length}</strong> recursos omitidos.</p><span class="badge">${plan.same_bridge?'Mismo bridge':'Bridge diferente · coincidencia por identificador físico'}</span><div class="notice">${plan.notes.map(esc).join('<br>')}</div><details open><summary>Cambios que se enviarán al bridge</summary><pre>${esc(JSON.stringify(plan.operations,null,2))}</pre></details><details ${plan.skipped.length?'open':''}><summary>Recursos omitidos (${plan.skipped.length})</summary>${plan.skipped.map(s=>`<p class="muted"><strong>${esc(s.name)}</strong> · ${esc(s.reason)}</p>`).join('')}</details><div class="modal-actions">${button('Cancelar','close')}${button('Crear copia previa y restaurar','restore',`data-plan="${esc(plan.plan_id)}" ${plan.operations.length?'':'disabled'}`,'primary')}</div>`);}
   else if(a==='restore'){const r=await api('restore',{plan_id:d.plan});await reload();modal(r.error?'Restauración interrumpida':'Restauración finalizada',`<p>${r.completed} de ${r.total} operaciones completadas.</p>${r.error?`<div class="notice">${esc(r.error)}. Puede haber cambios parciales. Revisa el estado antes de volver a restaurar.</div>`:''}${r.refresh_error?`<p>${esc(r.refresh_error)}</p>`:''}<p class="muted">${r.skipped.length} recursos omitidos según la vista previa. La copia previa queda disponible en Copias de seguridad. El informe se guarda en last-restore.json.</p><a class="button" href="/api/download/${encodeURIComponent(r.recovery_backup)}" download>↓ Descargar copia previa</a><div class="modal-actions">${button('Cerrar','close','','primary')}</div>`);}
  });

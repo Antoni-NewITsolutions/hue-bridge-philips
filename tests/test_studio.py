@@ -176,6 +176,42 @@ class WorkflowTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_resource_delete_backup_choices(self):
+        for kind, rid in [('lights', '77'), ('scenes', 'scene1')]:
+            for option in ({'backup': False}, {'backup': True}, {}):
+                with self.subTest(kind=kind, option=option), patch.object(self.studio, 'backup') as backup, patch.object(self.studio.bridge, 'request') as request:
+                    self.studio.act('/api/resource', {'kind': kind, 'id': rid, 'method': 'DELETE', **option})
+                    self.assertEqual(backup.call_count, int(option.get('backup', True)))
+                    request.assert_called_once_with('DELETE', f'/{kind}/{rid}', None)
+
+    def test_failed_requested_backup_prevents_deletion(self):
+        with patch.object(self.studio, 'backup', side_effect=HueError('Error de copia')), patch.object(self.studio.bridge, 'request') as request:
+            with self.assertRaises(HueError):
+                self.studio.act('/api/resource', {'kind': 'lights', 'id': '77', 'method': 'DELETE', 'backup': True})
+            request.assert_not_called()
+
+    def test_scene_membership_and_saved_brightness(self):
+        bridge = self.studio.bridge
+        current = {'type': 'LightScene', 'lights': ['old'], 'lightstates': {}}
+        confirmed = {'lights': ['77'], 'lightstates': {'77': {'bri': 80}}}
+        with patch.object(bridge, 'request', side_effect=[current, [], [], confirmed]) as request:
+            result = self.studio.act('/api/scene-members', {'id': 'scene1', 'bridge': 'B',
+                'previous': ['old'], 'lights': ['77'], 'copy': False, 'states': {'77': {'bri': 80}}})
+        self.assertEqual(result['id'], 'scene1')
+        self.assertEqual(request.call_args_list[1].args, ('PUT', '/scenes/scene1', {'lights': ['77']}))
+        self.assertEqual(request.call_args_list[2].args, ('PUT', '/scenes/scene1/lightstates/77', {'bri': 80}))
+
+    def test_group_scene_edit_creates_independent_copy(self):
+        scene = self.studio.data['scenes']['scene1']
+        with patch.object(self.studio.bridge, 'request', side_effect=[
+                scene, [{'success': {'id': 'copy'}}], scene]) as request:
+            result = self.studio.act('/api/scene-members', {'id': 'scene1', 'bridge': 'B',
+                'previous': ['77'], 'lights': ['77'], 'copy': True, 'name': 'Lectura personal'})
+        self.assertEqual(result['id'], 'copy')
+        method, path, payload = request.call_args_list[1].args
+        self.assertEqual((method, path, payload['type']), ('POST', '/scenes', 'LightScene'))
+        self.assertEqual(payload['lightstates'], scene['lightstates'])
+
     def test_preview_does_not_write_restore_backs_up_and_resolves_groups(self):
         plan = self.studio.act('/api/preview', {'file': self.file})
         self.assertEqual(self.studio.bridge.calls, [])

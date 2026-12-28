@@ -1,0 +1,53 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hue Studio · Dispositivos y zonas</title>
+<style>
+*{box-sizing:border-box}body{margin:0;display:flex;background:#f2f6fa;color:#193850;font:15px/1.5 system-ui}aside{width:205px;background:white;border-right:1px solid #d5e0e9;padding:30px 19px;min-height:100vh;flex:none}aside b{font-size:26px}aside small{display:block;margin:38px 0 12px;color:#577189}button,select{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #bdcedb;border-radius:8px;padding:8px 12px}aside button{display:block;width:100%;margin-bottom:5px;text-align:left;border:0}.active,aside button:hover{background:#dcecff}main{padding:32px 4vw;width:100%;min-width:0}header{color:#546f86}h1{font-size:36px;margin:18px 0 0;letter-spacing:-.04em}p{margin:5px 0 20px}.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.bridge,.detail,dialog{background:white;border:1px solid #c8d8e6;border-radius:13px;padding:20px}.bridge h2{margin:0;font-size:21px}.zone{border-left:2px solid #a9c5da;margin:15px 0 0 8px;padding:5px 0 10px 15px}.zone strong{display:block;margin-bottom:7px}.device{display:flex;width:100%;text-align:left;justify-content:space-between;align-items:center;margin:5px 0;gap:6px;cursor:grab}.device small{color:#116449}.bad{color:#a44328!important}.over{background:#e5f2ff;outline:2px dashed #3278ac}.detail{margin-top:18px}.detail h2{margin:0}dialog{max-width:min(460px,94vw)}dialog::backdrop{background:#17385388}select{width:100%;margin:8px 0 15px}#msg{color:#25654c}.primary{background:#205e8b;color:white}button:focus-visible{outline:3px solid #4487b9}@media(max-width:800px){aside{width:128px;padding:16px 8px}main{padding:16px}.board{grid-template-columns:1fr}.device{flex-wrap:wrap}}
+.layout{display:grid;grid-template-columns:minmax(0,3fr) minmax(230px,1fr);gap:16px;align-items:start}.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7%;position:relative;background:radial-gradient(#d5e1ec 1px,transparent 1px) 0 0/14px 14px #f8fbff;padding:18px;border:1px solid #d2e0eb;border-radius:12px}.column{display:grid;align-content:start;gap:12px;z-index:1}.column label,.detail>small{font-size:11px;font-weight:700;letter-spacing:.1em;color:#567693}.node{text-align:left;padding:8px;min-height:55px}.node small{display:block;font-size:12px}.node.dim{background:#f6f9fc;color:#687e90}.picked{outline:2px solid #347cac;background:#e3f2ff}.detail{margin:0}.detail h3{margin-bottom:5px;font-size:15px}#lines{position:absolute;width:100%;height:100%;pointer-events:none}dt{font-size:12px;color:#577189}dd{margin:0 0 8px}main{padding:24px}aside small{margin:20px 0 8px}@media(max-width:1100px){.layout{grid-template-columns:1fr}}@media(max-width:700px){body{display:block}aside{width:auto;min-height:0;padding:8px 16px}nav{display:inline-block;margin-left:12px}nav small,nav p,aside>small{display:none}.board{gap:4%;padding:8px}.node{font-size:12px}.column label{font-size:9px}main{padding:12px}}
+</style><aside><b>hue studio</b><nav id="nav"></nav></aside><main><header>Mi hogar / Prototipo interactivo · Datos simulados</header><h1 id="title"></h1><p id="hint"></p><div class="layout"><div class="board" id="board"></div><section class="detail" id="detail"></section></div><p role="status" id="msg"></p></main>
+<dialog id="dlg"><form method="dialog"><h2 id="question"></h2><p id="source"></p><label>Destino<select id="dest"></select></label><p id="impact"></p><button value="cancel">Cancelar</button> <button class="primary" value="ok">Confirmar simulación</button></form></dialog>
+<script>
+const $=id=>document.getElementById(id), bridges=['Bridge principal','Bridge anexo'], zones=[['Planta alta','Planta baja'],['Estudio','Terraza']],pages=['Gestionar Bridge','Dispositivos','Habitaciones y zonas','Escenas'];
+const lights=[['Papas techo 1',0,0,'Lectura'],['Papas techo 2',0,0,'Lectura'],['Dani Lámpara',0,1,'Buenas noches'],['Luz nueva',0,-1,''],['Flexo',1,0,'Trabajo']];
+let page=0,sel=2,drag=null,group=null;
+function locationOf(b,z){return bridges[b]+' › '+(zones[b][z]||'Sin zona')}
+function card(d){let i=lights.indexOf(d);return '<button draggable="true" data-id="'+i+'" class="device '+(sel===i?'active':'')+'">'+d[0]+'<small class="'+(i===1?'bad':'')+'">'+(i===1?'Sin comunicación':'Responde')+'</small></button>'}
+const rooms=['Papas','Papas','Dani','','Estudio'];
+const models=['LCT015','LCT015','LTA001','LWB010','LTW001'];
+const power=[false,false,true,false,true], brightness=[100,100,20,60,85];
+const sensor=['Int Dani',0,1,''];lights.push(sensor);rooms.push('Dani');models.push('RWL021');
+const isSensor=d=>d===sensor;
+function render(){
+ $('nav').innerHTML='<small>ESPACIO DE TRABAJO</small><b style="font-size:15px">Dispositivos y zonas</b><p style="color:#637b90">Relaciones</p>';
+ $('title').textContent='Dispositivos y zonas';
+ $('hint').textContent='Selecciona un nodo para consultar su ficha. Arrastra una luz a una zona para revisar el traslado.';
+ const cols=[[],[],[]],edges=[];
+ const node=(c,id,name,meta,attr='')=>cols[c].push('<button id="'+id+'" '+attr+' class="node"><strong>'+name+'</strong><small>'+meta+'</small></button>');
+ bridges.forEach((name,b)=>{
+ node(0,'b'+b,name,'Bridge simulado','data-bsel="'+b+'"');
+ [...zones[b],'Sin zona'].forEach((n,j)=>{let z=j===2?-1:j,k=b+','+z,id='z'+b+'_'+j;
+ node(1,id,n,lights.filter(d=>d[1]===b&&d[2]===z).length+' dispositivos','data-space="'+k+'" data-target="'+k+'"');
+ edges.push(['b'+b,id]);lights.forEach((d,i)=>{if(d[1]===b&&d[2]===z)edges.push([id,'d'+i])});
+ });
+ });
+ lights.forEach((d,i)=>node(2,'d'+i,d[0],isSensor(d)?'Sensor · Estado desconocido':i===1?'Sin comunicación':'Responde · '+(power[i]?'Encendida':'Apagada'),'data-id="'+i+'" draggable="'+!isSensor(d)+'"'));
+ $('board').innerHTML='<svg id="lines" aria-hidden="true"></svg>'+cols.map((c,i)=>'<div class="column"><label>'+['BRIDGE','ZONAS','DISPOSITIVOS'][i]+'</label>'+c.join('')+'</div>').join('');
+ const d=lights[sel],members=group?lights.filter(group.test):[d];
+ const active=new Set();members.forEach(item=>{const [n,b,z]=item;active.add('b'+b);active.add('z'+b+'_'+(z<0?2:z));active.add('d'+lights.indexOf(item))});
+ if(group?.id)active.add(group.id);
+ for(const n of $('board').querySelectorAll('button'))n.classList.toggle('dim',!active.has(n.id));
+ const chosen=$(group?group.id:'d'+sel);if(chosen)chosen.classList.add('picked');
+ const itemList=arr=>arr.map(x=>'<button data-id="'+lights.indexOf(x)+'">'+x[0]+' ↗</button>').join(' ')||'Ninguno';
+ const sceneNames=[...new Set(members.map(x=>x[3]).filter(Boolean))];
+ $('detail').innerHTML=group?'<small>FICHA DEL ESPACIO</small><h2>'+group.name+'</h2><h3>Luces</h3>'+itemList(members.filter(x=>!isSensor(x)))+'<h3>Sensores</h3>'+itemList(members.filter(isSensor))+'<h3>Habitaciones</h3>'+([...new Set(members.map(x=>rooms[lights.indexOf(x)]).filter(Boolean))].join(', ')||'Ninguna')+'<h3>Escenas relacionadas</h3>'+(sceneNames.join(', ')||'Ninguna'):'<small>FICHA DEL DISPOSITIVO</small><h2>'+d[0]+'</h2><p>'+ (isSensor(d)?'Sensor · Comunicación desconocida':sel===1?'Luz · Sin comunicación':'Luz · Responde')+'</p><dl>'+Object.entries({'Bridge':bridges[d[1]],'Habitación':rooms[sel]||'Sin habitación','Zona':zones[d[1]][d[2]]||'Sin zona','Escenas':d[3]||'Ninguna','Modelo':models[sel],'Fabricante':'Philips Hue','ID de ejemplo':'DEMO-'+(sel+1),...(isSensor(d)?{'Batería':'85 %'}:{'Último estado':power[sel]?'Encendida':'Apagada','Brillo':brightness[sel]+' %'})}).map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'+(!isSensor(d)?'<button class="primary" id="move">Asignar o mover…</button>':'');
+ function drawLines(){const box=$('board').getBoundingClientRect();$('lines').innerHTML=edges.map(([a,b])=>{let u=$(a).getBoundingClientRect(),v=$(b).getBoundingClientRect(),x=u.right-box.left,y=u.top+u.height/2-box.top,X=v.left-box.left,Y=v.top+v.height/2-box.top,m=(x+X)/2;return '<path d="M'+x+' '+y+' C'+m+' '+y+' '+m+' '+Y+' '+X+' '+Y+'" fill="none" stroke="'+(active.has(a)&&active.has(b)?'#337fb5':'#dce7f1')+'" stroke-width="2"/>'}).join('')}
+ drawLines();window.onresize=drawLines;
+}
+function openMove(i,target){sel=i;group=null;render();const d=lights[i];$('question').textContent='Mover '+d[0];$('source').textContent='Origen · '+locationOf(d[1],d[2]);$('dest').innerHTML=bridges.flatMap((_,b)=>[0,1,-1].filter(z=>b!==d[1]||z!==d[2]).map(z=>'<option value="'+b+','+z+'">'+locationOf(b,z)+'</option>')).join('');$('dest').value=target||((1-d[1])+',0');impact();$('dlg').returnValue='';$('dlg').showModal()}
+function impact(){const d=lights[sel],cross=+$('dest').value.split(',')[0]!==d[1];$('impact').textContent=cross?'En esta simulación la luz pasa al Bridge de destino.'+(d[3]?' Se quitará su habitación de origen y dejará de participar en «'+d[3]+'» en el origen.':''):'Se actualizará la zona dentro del mismo Bridge.'}
+$('dest').onchange=impact;$('dlg').onclose=()=>{if($('dlg').returnValue!=='ok')return;const [b,z]=$('dest').value.split(',').map(Number),d=lights[sel];if(b!==d[1]){d[3]='';rooms[sel]=''}d[1]=b;d[2]=z;render();$('msg').textContent=d[0]+' ahora está en '+locationOf(b,z)+'.'};
+document.onclick=e=>{const el=e.target.closest('button');if(!el)return;let a=el.dataset;if(el.id==='move')return openMove(sel);if(a.page!==undefined){page=+a.page;group=null}else if(a.id!==undefined){sel=+a.id;group=null}else if(a.bsel!==undefined){const b=+a.bsel;group={id:'b'+b,name:bridges[b],test:d=>d[1]===b}}else if(a.space){let [b,z]=a.space.split(',').map(Number);group={id:'z'+b+'_'+(z<0?2:z),name:locationOf(b,z),test:d=>d[1]===b&&d[2]===z}}else if(a.scene){group={name:a.scene,test:d=>d[1]===+a.b&&d[3]===a.scene}}else return;render()};
+document.ondragstart=e=>{let el=e.target.closest('[data-id]');if(el){drag=+el.dataset.id;e.dataTransfer.setData('text/plain',String(drag))}};
+function target(e){return e.target.closest('[data-target],[data-bridge]')}
+function clear(){document.querySelectorAll('.over').forEach(el=>el.classList.remove('over'))}
+document.ondragover=e=>{let el=target(e);if(el&&drag!==null){e.preventDefault();clear();el.classList.add('over')}};
+document.ondragend=()=>{clear();drag=null};document.ondrop=e=>{e.preventDefault();clear();let el=target(e);if(!el||drag===null)return;let t=el.dataset.target||el.dataset.bridge+',-1',i=drag;drag=null;if(t!==lights[i].slice(1,3).join(','))openMove(i,t)};render();
+</script></html>
